@@ -1,0 +1,18 @@
+name: Maintain skill bundle
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 1 * * 1'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 check.py --check-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: skills
+          path: skills.zip
