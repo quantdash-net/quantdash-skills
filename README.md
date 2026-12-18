@@ -1,5 +1,8 @@
 # QuantDash Skills
 
+<!-- profile-summary: 用 AI 完成选股、行情质检、市场复盘和日报生成 -->
+<!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
+
 将所需的整个目录复制到宿主的 Skills 目录，例如 Codex 项目的 .agents/skills/。先用单只证券检查。需要已授权的 [本地 MCP](https://github.com/quantdash-net/quantdash-mcp) 或可安全执行 Python 的宿主及用户自己的 [行情 Key](https://quantdash.net/auth/register/?utm_source=github&utm_campaign=skills)。单独上传 Markdown 不赋予联网能力。
 
 | 技能 | 何时使用 |
