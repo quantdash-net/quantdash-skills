@@ -61,7 +61,7 @@ claude plugin install quantdash-mcp@quantdash
 | [个股日线研究](skills/stock-analysis/SKILL.md) | 研究一只股票近期趋势、均线或波动时使用 |
 | [多股票对比](skills/stock-comparison/SKILL.md) | 并排比较多只股票收益或相对表现时使用 |
 | [全市场复盘](skills/market-overview/SKILL.md) | 统计 A 股、港股、美股或 ETF 涨跌分布时使用 |
-| [盘前候选池](skills/screen-premarket-stocks/SKILL.md) | 盘前快照、流动性、动量与风险过滤，附本地脚本 |
+| [盘前候选池](skills/screen-premarket-stocks/SKILL.md) | 盘前快照、流动性、动量与风险过滤。CSV 对疑似公式的文本加单引号，JSON 保留原文 |
 | [ETF 研究](skills/etf-research/SKILL.md) | 比较 ETF 的回撤、波动与相对走势时使用 |
 | [批量下载行情](skills/download-market-data/SKILL.md) | 用户要求将获权历史行情保存为 CSV 或 Parquet 时使用 |
 | [分钟行情研究](skills/minute-research/SKILL.md) | 分析 A 股盘中时间窗口、分钟线及分时时使用 |
