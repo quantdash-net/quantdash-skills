@@ -1,7 +1,30 @@
 # QuantDash Skills
 
-<!-- profile-summary: 用 AI 完成选股、行情质检、市场复盘和日报生成 -->
+<!-- profile-summary: 通过 Skills CLI 或 Claude Code 安装 12 个研究技能，支持 AKShare 迁移 -->
 <!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
+
+## 用 Skills CLI 按需安装
+
+在目标项目目录中先查看 12 个技能，再选择需要的技能和宿主。以下示例安装 AKShare 迁移技能到 Codex，安装前可先阅读 [技能内容](skills/akshare-migration/SKILL.md)。
+
+```bash
+npx skills add quantdash-net/quantdash-skills --list
+npx skills add quantdash-net/quantdash-skills --skill akshare-migration -a codex
+```
+
+## 通过 Claude Code 安装
+
+在终端添加 QuantDash 自建插件市场，按需选择技能包或行情工具。已有同名服务时避免重复安装。MCP 需要 Git、[uv](https://docs.astral.sh/uv/) 和宿主安全配置的 `QUANTDASH_API_KEY`。
+
+```bash
+claude plugin marketplace add https://github.com/quantdash-net/quantdash-skills.git
+claude plugin install quantdash-skills@quantdash
+claude plugin install quantdash-mcp@quantdash
+```
+
+重新启动会话后试问「检查当前项目的 AKShare 接口，列出文件、行号、候选映射及需核对的单位。只做静态检查，不修改文件、不取行情。」本地扫描无需 Key，安装步骤见 [迁移工具](https://github.com/quantdash-net/quantdash-akshare-adapter)。
+
+## 手动安装及行情权限
 
 将所需的整个目录复制到宿主的 Skills 目录，例如 Codex 项目的 .agents/skills/。先用单只证券检查。需要已授权的 [本地 MCP](https://github.com/quantdash-net/quantdash-mcp) 或可安全执行 Python 的宿主及用户自己的 [行情 Key](https://quantdash.net/auth/register/?utm_source=github&utm_campaign=skills)。单独上传 Markdown 不赋予联网能力。
 

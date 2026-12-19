@@ -1,0 +1,17 @@
+{
+  "name": "quantdash",
+  "owner": {"name": "QuantDash"},
+  "metadata": {"description": "QuantDash 数据研究技能与本地只读行情工具"},
+  "plugins": [
+    {
+      "name": "quantdash-skills",
+      "source": "./",
+      "description": "12 个研究技能，覆盖行情查询、ETF 对比、AKShare 迁移和复盘。"
+    },
+    {
+      "name": "quantdash-mcp",
+      "source": {"source": "url", "url": "https://github.com/quantdash-net/quantdash-mcp.git", "sha": "c42b2b8768c76a942cd65b8b05f3f00b72937aa7"},
+      "description": "8 个只读行情工具，需 Git、uv 和个人 QuantDash Key。"
+    }
+  ]
+}
