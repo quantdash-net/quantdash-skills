@@ -1,6 +1,6 @@
 # QuantDash Skills
 
-<!-- profile-summary: 通过 Skills CLI 或 Claude Code 安装 12 个研究技能，支持 AKShare 迁移；近期新增：任务 -->
+<!-- profile-summary: 通过 Skills CLI 或 Claude Code 安装 12 个研究技能，支持 AKShare 迁移 -->
 <!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
@@ -50,6 +50,8 @@ claude plugin install quantdash-mcp@quantdash
 重新启动会话后试问「检查当前项目的 AKShare 接口，列出文件、行号、候选映射及需核对的单位。只做静态检查，不修改文件、不取行情。」本地扫描无需 Key，安装步骤见 [迁移工具](https://github.com/quantdash-net/quantdash-akshare-adapter)。
 
 ## 手动安装及行情权限
+
+优先使用已配置的 MCP。Python 备用示例只使用已授权且来源可核验的现有 SDK 环境。缺少依赖时先停止，按[官方指南](https://docs.quantdash.net/zh-Hans/sdk/python-quickstart)核对包来源、版本和校验值，安装或升级前需另行获得明确同意。
 
 将所需的整个目录复制到宿主的 Skills 目录，例如 Codex 项目的 .agents/skills/。先用单只证券检查。需要已授权的 [本地 MCP](https://github.com/quantdash-net/quantdash-mcp) 或可安全执行 Python 的宿主及用户自己的 [行情 Key](https://quantdash.net/auth/register/?utm_source=github&utm_campaign=skills)。单独上传 Markdown 不赋予联网能力。
 
