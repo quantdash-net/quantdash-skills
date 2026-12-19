@@ -1,0 +1,25 @@
+name: Publish skill bundles
+on: workflow_dispatch
+permissions:
+  contents: write
+concurrency: skill-release
+jobs:
+  release:
+    if: github.repository == 'quantdash-net/quantdash-skills' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 check.py
+          python3 package_skills.py
+          (cd dist && sha256sum -c SHA256SUMS)
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' .claude-plugin/plugin.json)
+          gh release create "v$version" --target "$GITHUB_SHA" \
+            --title "QuantDash Skills $version · 12 个量化研究技能" \
+            --notes '单个 ZIP 只含对应技能及许可。quantdash-skills.zip 为完整的纯技能插件。真实行情需要另行配置 MCP 或 Python SDK 和个人 Key。代码 MIT，行情权限另计。下载后可对照 SHA256SUMS 校验。' \
+            dist/*.zip dist/SHA256SUMS
