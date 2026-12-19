@@ -5,6 +5,8 @@
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
 
+**0.1.1 更新** · 盘前筛选的 CSV 导出会为可能被识别为公式的文本添加单引号，JSON 保留原文。其余 11 个技能仅在已授权且来源可核验的环境中调用备用 SDK。请更新旧版下载包，已安装的第三方目录版本请单独核对。
+
 ## 先试一个研究任务
 
 | 任务 | 腾讯 SkillHub | ClawHub |
