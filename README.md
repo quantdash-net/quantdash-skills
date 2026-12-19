@@ -14,6 +14,17 @@ npx skills add quantdash-net/quantdash-skills --list
 npx skills add quantdash-net/quantdash-skills --skill akshare-migration -a codex
 ```
 
+## 在 Codex CLI 安装完整技能包
+
+支持 `codex plugin` 的版本可以从 GitHub 添加 QuantDash 自建市场。已按需安装同名技能时，选一种方式保留即可。
+
+```bash
+codex plugin marketplace add https://github.com/quantdash-net/quantdash-skills.git
+codex plugin add quantdash-skills@quantdash
+```
+
+重开会话，输入「用 akshare-migration 帮我检查当前项目的迁移范围，只列清单，不改代码」。此技能包不包含行情服务，真实取数需另行配置。
+
 ## 通过 Claude Code 安装
 
 在终端添加 QuantDash 自建插件市场，按需选择技能包或行情工具。已有同名服务时避免重复安装。MCP 需要 Git、[uv](https://docs.astral.sh/uv/) 和宿主安全配置的 `QUANTDASH_API_KEY`。
