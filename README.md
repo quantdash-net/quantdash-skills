@@ -1,6 +1,6 @@
 # QuantDash Skills
 
-<!-- profile-summary: 通过 Skills CLI 或 Claude Code 安装 12 个研究技能，支持 AKShare 迁移 -->
+<!-- profile-summary: 通过 Skills CLI 或 Claude Code 安装 12 个研究技能，支持 AKShare 迁移；近期新增：任务 -->
 <!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
