@@ -5,6 +5,18 @@
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
 
+## 先试一个研究任务
+
+| 任务 | 腾讯 SkillHub | ClawHub |
+|---|---|---|
+| 列出 AKShare 调用和未覆盖项 | [迁移助手](https://skillhub.cn/skills/user_4b50b63b/quantdash-akshare-migration) | [迁移助手](https://clawhub.ai/quantdash-net/quantdash-akshare-migration) |
+| 核对一只股票的报价和时间 | [行情快照](https://skillhub.cn/skills/user_4b50b63b/quantdash-stock-quotes) | [行情快照](https://clawhub.ai/quantdash-net/quantdash-stock-quotes) |
+| 把自选股整理成 Markdown 简报 | [每日复盘](https://skillhub.cn/skills/user_4b50b63b/quantdash-market-report) | [研究日报](https://clawhub.ai/quantdash-net/quantdash-market-report) |
+| 根据开盘前的条件筛选 A 股 | [盘前筛选](https://skillhub.cn/skills/user_4b50b63b/quantdash-screen-premarket-stocks) | — |
+| 分批下载历史 K 线并检查缺行 | [历史行情](https://skillhub.cn/skills/user_4b50b63b/quantdash-download-market-data) | — |
+
+[先试无 Key 扫描示例](https://github.com/quantdash-net/quantdash-akshare-adapter/blob/main/examples/akshare-scan.ipynb)。安装技能后可要求助手「只扫描当前 Python 项目中的 AKShare 调用，按文件和行号列出候选映射，不运行项目、不请求行情、不修改文件」。本地扫描需安装迁移工具。真实行情需另配数据工具和个人 Key。
+
 ## 用 Skills CLI 按需安装
 
 在目标项目目录中先查看 12 个技能，再选择需要的技能和宿主。以下示例安装 AKShare 迁移技能到 Codex，安装前可先阅读 [技能内容](skills/akshare-migration/SKILL.md)。
