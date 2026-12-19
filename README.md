@@ -3,6 +3,8 @@
 <!-- profile-summary: 通过 Skills CLI 或 Claude Code 安装 12 个研究技能，支持 AKShare 迁移 -->
 <!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
 
+[下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
+
 ## 用 Skills CLI 按需安装
 
 在目标项目目录中先查看 12 个技能，再选择需要的技能和宿主。以下示例安装 AKShare 迁移技能到 Codex，安装前可先阅读 [技能内容](skills/akshare-migration/SKILL.md)。
@@ -44,3 +46,5 @@ claude plugin install quantdash-mcp@quantdash
 | [生成行情研究日报](skills/market-report/SKILL.md) | 将自选股行情整理为每日 Markdown 研究简报时使用 |
 
 运行 python check.py 检查清单和示例。Actions 每周一自动检查结构、SDK 版本、样例语法并重新打包 skills.zip；SDK 更新导致检查失败时，维护者需要按接口文档复核并同步 README。自动化不改研究规则。样本范围按套餐与最近一年可用区间核实。原始盘前脚本来自官方 QuantDash 仓库，许可见 LICENSE。
+
+从已提交的源码生成分发包可运行 `python package_skills.py`。仅打包 HEAD 中的技能、插件清单与 MIT 许可，产物在 dist/。
