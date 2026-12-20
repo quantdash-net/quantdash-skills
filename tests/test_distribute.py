@@ -21,7 +21,7 @@ def listing(version="0.2.2"):
 
 class Distribution(unittest.TestCase):
     def setUp(self):
-        self.files = {"SKILL.md": b"doc", "scripts/daily.py": b"report", "LICENSE.md": b"MIT"}
+        self.files = {"SKILL.md": b"---\nname: market-report\n---\n# doc", "scripts/daily.py": b"report", "LICENSE.md": b"MIT"}
 
     def test_preview_and_newer_versions_do_not_post(self):
         for channel in d.CHANNELS:
@@ -61,8 +61,34 @@ class Distribution(unittest.TestCase):
                         self.assertEqual(metadata["ownerHandle"], "quantdash-net")
                         self.assertNotIn("migrateOwner", metadata)
                     else:
+                        doc = files[0].get_payload(decode=True)
+                        self.assertIn(b'slug: "quantdash-market-report"', doc)
+                        self.assertIn(b'version: "0.2.3"', doc)
                         self.assertEqual(metadata["license"], "MIT")
                         self.assertNotIn("acceptLicenseTerms", metadata)
+
+    def test_tencent_receipt_guards_against_duplicate_upload(self):
+        for recorded, review, allowed in [("0.2.2", "approved", True), ("0.2.2", "pending", False),
+                                          ("0.2.3", "pending", False), ("0.2.4", "approved", False),
+                                          ("", "unknown", False)]:
+            records = {"quantdash-market-report": dict(version=recorded, reviewStatus=review)}
+            result, _ = d.publisher_status("tencent", "market-report", "0.2.3", "test", records)
+            self.assertEqual(result, allowed)
+
+    def test_clawhub_pending_and_unknown(self):
+        for state in ["pending_checks", "finalizing", "published", "blocked", "unavailable"]:
+            data = dict(publication=dict(version="0.2.3", stage=state))
+            with patch.object(d, "request", return_value=data):
+                allowed, message = d.publisher_status("clawhub", "stock-quotes", "0.2.3", "test", {})
+                self.assertFalse(allowed)
+                self.assertIn(state, message)
+        for code in (403, 404, 522):
+            with patch.object(d, "request", side_effect=HTTPError("url", code, "", {}, None)):
+                if code == 404:
+                    self.assertTrue(d.publisher_status("clawhub", "stock-quotes", "0.2.3", "test", {})[0])
+                else:
+                    with self.assertRaises(HTTPError):
+                        d.publisher_status("clawhub", "stock-quotes", "0.2.3", "test", {})
 
     def test_post_timeout_never_retries(self):
         with patch("urllib.request.build_opener") as opener:

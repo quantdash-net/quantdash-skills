@@ -102,10 +102,13 @@ def metadata(channel, key, version, listing):
         payload.update(ownerHandle=OWNERS[channel], tags=["latest"], acceptLicenseTerms=True)
     else:
         summary = skill.get("summaryZh") or skill.get("summary") or TASKS[key][1]
-        payload.update(summary=summary, summaryZh=summary, license="MIT")
-        for field in ("category", "subCategories", "homepage", "iconUrl"):
-            if skill.get(field):
+        payload.update(summary=summary, summaryZh=summary, description=summary, license="MIT")
+        for field in ("category", "homepage", "iconUrl"):
+            if isinstance(skill.get(field), str) and skill[field]:
                 payload[field] = skill[field]
+        subs = skill.get("subCategories")
+        if isinstance(subs, list) and all(isinstance(v, str) for v in subs):
+            payload["subCategories"] = subs
     return payload
 
 
@@ -127,7 +130,19 @@ def sync_one(channel, key, version, files, token):
         files["LICENSE.md"] = (
             b"This ClawHub edition is also available under MIT-0.\n"
             b"https://spdx.org/licenses/MIT-0.html\n\n" + files["LICENSE.md"])
-    form = multipart(metadata(channel, key, version, listing), files)
+    payload = metadata(channel, key, version, listing)
+    if channel == "tencent":
+        # Keep the store's copy self-describing, as required by SkillHub CLI.
+        fields = ("slug", "version", "displayName")
+        doc = files["SKILL.md"].decode()
+        if not doc.startswith("---\n"):
+            raise ValueError("Missing skill metadata")
+        front, body = doc[4:].split("\n---\n", 1)
+        lines = [line for line in front.splitlines() if line.partition(":")[0] not in fields]
+        lines.extend(f"{k}: {json.dumps(payload[k], ensure_ascii=False)}" for k in fields)
+        files = dict(files)
+        files["SKILL.md"] = ("---\n" + "\n".join(lines) + "\n---\n" + body).encode()
+    form = multipart(payload, files)
     if not token:
         return current, "待同步"
     result = request(channel, PATHS[channel], token, form)
@@ -177,6 +192,27 @@ def publisher_status(channel, key, version, token, records):
     return False, f"后台 {version} {safe_status(publication.get('stage'))}"
 
 
+def error_hint(exc):
+    # Only a machine code and allowlisted validation keywords may enter public CI logs.
+    if exc.code not in (400, 409, 422, 429) or not exc.fp:
+        return ""
+    raw = exc.read(8192).decode("utf-8", "replace")
+    try:
+        body = json.loads(raw)
+    except ValueError:
+        body = {}
+    code = body.get("code") if isinstance(body, dict) else None
+    words = ("version", "slug", "name", "description", "summary", "category", "icon",
+             "payload", "license", "changelog", "SKILL.md", "files", "multipart", "invalid",
+             "missing", "format", "size", "limit", "duplicate", "blocked", "security",
+             "版本", "名称", "分类", "描述", "图标", "审核", "文件", "类型", "格式", "敏感",
+             "重复", "不允许", "长度", "必填", "禁止", "安全", "内容", "超出", "已存在")
+    parts = [word for word in words if word.lower() in raw.lower()]
+    if isinstance(code, str) and re.fullmatch(r"[A-Z][A-Z_]{1,55}", code):
+        parts.insert(0, code)
+    return " ".join(parts)
+
+
 def run(channel, version, directory, token=None, publish=False, skill=None):
     if publish and not token:
         raise ValueError("Missing publishing credential")
@@ -209,7 +245,7 @@ def run(channel, version, directory, token=None, publish=False, skill=None):
                     failed = True
         except urllib.error.HTTPError as exc:
             operation = "上传" if exc.url.endswith(PATHS[channel]) else "查询"
-            state = f"{operation} HTTP {exc.code}，请检查平台状态"
+            state = f"{operation} HTTP {exc.code} {error_hint(exc)}"
             failed = True
             if exc.code in (401, 403, 429):
                 print(f"{channel} {key} {state}，暂停本渠道")
