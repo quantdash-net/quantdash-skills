@@ -14,7 +14,7 @@ skills = sorted(Path(p) for p in subprocess.check_output(
 bundles = {p.parent.name: [(s, s.relative_to(p.parent)) for s in skills
                            if p.parent in s.parents] for p in skills if p.name == "SKILL.md"}
 assert len(bundles) == 12
-bundles["quantdash-skills"] = [(p, p) for p in [manifest, Path("README.md"), *skills]]
+bundles["quantdash-skills"] = [(p, p) for p in [manifest, Path(".codex-plugin/plugin.json"), Path("README.md"), *skills]]
 checksums = []
 for name, files in bundles.items():
     archive = out / (name + ".zip")
@@ -27,6 +27,7 @@ for name, files in bundles.items():
         if name == "quantdash-skills":
             assert json.loads(z.read(manifest.as_posix()))["name"] == name
             assert len([x for x in z.namelist() if x.endswith("/SKILL.md")]) == 12
+            assert json.loads(z.read(".codex-plugin/plugin.json"))["version"] == json.loads(z.read(manifest.as_posix()))["version"]
         else:
             assert f"name: {name}\n" in z.read("SKILL.md").decode()
     checksums.append(hashlib.sha256(archive.read_bytes()).hexdigest() + "  " + archive.name)

@@ -1,0 +1,510 @@
+"""Read-only A-share closing review. Optional local snapshot, no credential discovery."""
+
+import argparse
+import collections
+import datetime as dt
+from decimal import Decimal, ROUND_HALF_UP
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import time
+
+CN = dt.timezone(dt.timedelta(hours=8))
+INDEX = {"000001.SH": "上证指数", "399001.SZ": "深证成指", "399006.SZ": "创业板指"}
+SYMBOL = re.compile(r"[0-9]{6}\.(SH|SZ|BJ)")
+D = Decimal
+
+
+def clock(ms):
+    return dt.datetime.fromtimestamp(int(ms) / 1000, CN)
+
+
+def number(value):
+    try:
+        x = D(str(value))
+        return x if x.is_finite() else None
+    except ArithmeticError:
+        return None
+
+
+def clean(value):
+    return (
+        re.sub(
+            r"[^a-zA-Z0-9\u3400-\u9fff+·＊（）() /-]",
+            " ",
+            str(value or "").replace("*", "＊"),
+        ).strip()[:50]
+        or "待核"
+    )
+
+
+def live(expected):
+    key = os.environ.get("QUANTDASH_API_KEY", "").strip()
+    if not key:
+        raise ValueError("请配置 QUANTDASH_API_KEY")
+    import quantdash
+
+    if quantdash.__version__ != "0.1.0":
+        raise ValueError("检查 SDK 版本")
+    with quantdash.QuantDash(
+        api_key=key, base_url="https://api.quantdash.net", timeout=25, max_retries=0
+    ) as client:
+        return collect(client, expected)
+
+
+def unique(rows):
+    counts = collections.Counter(r["symbol"] for r in rows)
+    return {r["symbol"]: r for r in rows if counts[r["symbol"]] == 1}
+
+
+def active(row, day):
+    t = clock(row.get("timestamp") or 0)
+    return (
+        t.date().isoformat() == day
+        and t.hour >= 15
+        and all(
+            (number(row.get(k)) or 0) > 0
+            for k in ("last_price", "prev_close", "volume")
+        )
+    )
+
+
+def limits(ext):
+    up, down = number(ext.get("limit_up")), number(ext.get("limit_down"))
+    return (up, down) if up and down and up > down > 0 else (None, None)
+
+
+def collect(client, expected=None):
+    quotes = client.quotes.get(universes="CN_Stock")
+    day = max(
+        clock(q["timestamp"]).date() for q in quotes if q.get("timestamp")
+    ).isoformat()
+    if expected and expected != day:
+        raise ValueError("快照日期与请求不一致，请提供同日归档。")
+    stocks = [r for r in quotes if SYMBOL.fullmatch(r["symbol"])]
+    valid = [s for s, r in unique(stocks).items() if active(r, day)]
+    if (
+        not valid
+        or len(valid) > 8000
+        or dt.date.fromisoformat(day).weekday() >= 5
+        or (
+            dt.date.fromisoformat(day) == dt.datetime.now(CN).date()
+            and dt.datetime.now(CN).hour < 15
+        )
+    ):
+        raise ValueError("无有效收盘快照或超出请求预算。")
+    meta = []
+    for i in range(0, len(valid), 200):
+        time.sleep(0.35)
+        meta.extend(client.instruments.get(valid[i : i + 200]))
+    prices = unique(meta)
+    up = [
+        s
+        for s, r in unique(stocks).items()
+        if s in prices
+        and limits(prices[s].get("ext") or {})[0] == number(r["last_price"])
+    ]
+    history, errors = {}, []
+    try:
+        codes = list(INDEX) + up
+        for i in range(0, min(500, len(codes)), 100):
+            time.sleep(0.35)
+            history.update(
+                client.klines.batch(
+                    codes[i : i + 100],
+                    max_workers=1,
+                    period="1d",
+                    adjust="none",
+                    count=31,
+                )
+            )
+    except Exception as exc:
+        status = getattr(exc, "status_code", None)
+        errors.append(
+            f"历史批量接口异常 {status if status in (401, 403, 429) else ''}，缺失梯队待核。"
+        )
+    return dict(
+        day=day,
+        quotes=quotes,
+        instruments=meta,
+        history=history,
+        errors=errors,
+        asof=dt.datetime.now(CN).isoformat(timespec="seconds"),
+    )
+
+
+def closes(data, day):
+    if len(data.get("timestamp", [])) != len(data.get("close", [])):
+        return {}
+    rows = {}
+    for t, p in zip(data.get("timestamp", []), data.get("close", [])):
+        date = clock(t).date().isoformat()
+        if date in rows:
+            return {}
+        if date <= day:
+            rows[date] = number(p)
+    return rows
+
+
+def streak(symbol, row, ext, calendar, hist, archive):
+    if (
+        not calendar
+        or calendar[0] not in hist
+        or hist[calendar[0]] != number(row["last_price"])
+    ):
+        return None, "待核"
+    n, inferred = 1, False
+    for i, day in enumerate(calendar[1:], 1):
+        price = hist.get(day)
+        if not price or price <= 0:
+            break
+        upper = number(archive.get(day, {}).get(symbol))
+        if upper is not None and upper <= 0:
+            break
+        if upper is None:
+            if i + 1 >= len(calendar) or not hist.get(calendar[i + 1]):
+                break
+            if symbol.endswith(".BJ") or re.search(
+                "ST|^N|^C|^XD|^XR|^DR|退",
+                str((row.get("ext") or {}).get("name", "")).upper(),
+            ):
+                break
+            listing = ext.get("listing_date")
+            if (
+                not listing
+                or (dt.date.fromisoformat(day) - dt.date.fromisoformat(listing)).days
+                < 30
+            ):
+                break
+            rate = D("1.20") if symbol.startswith(("30", "68")) else D("1.10")
+            upper = (hist[calendar[i + 1]] * rate).quantize(
+                D(".01"), rounding=ROUND_HALF_UP
+            )
+            inferred = True
+        if price > upper or upper <= 0:
+            break
+        if price != upper:
+            return n, "估算" if inferred else "核验"
+        n += 1
+    return n, "至少·估算" if inferred else "至少"
+
+
+def report(data, extra):
+    day = data["day"]
+    dt.date.fromisoformat(day)
+    if dt.date.fromisoformat(day).weekday() >= 5:
+        raise ValueError("非交易日")
+    if extra and extra["day"] != day:
+        raise ValueError("题材与复盘日期不一致。")
+    raw = data["quotes"]
+    rows = {
+        s: q for s, q in unique(raw).items() if SYMBOL.fullmatch(s) and active(q, day)
+    }
+    if not rows:
+        raise ValueError("没有当日收盘记录。")
+    meta = unique(data["instruments"])
+    history = {s: closes(b, day) for s, b in data.get("history", {}).items()}
+    calendar = sorted(history.get("000001.SH", {}), reverse=True)
+    if not calendar or calendar[0] != day:
+        calendar = []
+    groups = collections.defaultdict(list)
+    themes = collections.defaultdict(lambda: collections.Counter())
+    sources, tags, levels = {}, {}, {}
+    events = collections.defaultdict(list)
+    for s, q in rows.items():
+        price = number(q["last_price"])
+        ext = meta.get(s, {}).get("ext") or {}
+        u, d = limits(ext)
+        highprice = number(q.get("high"))
+        lowprice = number(q.get("low"))
+        if (
+            not u
+            or not d
+            or not d <= price <= u
+            or (highprice and not price <= highprice <= u)
+            or (lowprice and not d <= lowprice <= price)
+        ):
+            groups["缺限价"].append(s)
+            continue
+        if price == u:
+            status = "涨停"
+            levels[s] = streak(
+                s, q, ext, calendar, history.get(s, {}), extra.get("upper", {})
+            )
+        elif price == d:
+            status = "跌停"
+        elif number(q.get("high")) == u:
+            status = "炸板"
+        else:
+            status = "其他"
+        groups[status].append(s)
+        if number(q.get("high")) == u and price != u:
+            events["炸板"].append(s)
+        if number(q.get("low")) == d and price != d:
+            events["撬板"].append(s)
+        for topic in extra.get("themes", {}).get(s, []):
+            label, source = clean(topic["name"]), topic["source"]
+            if not re.fullmatch(r"https://[a-zA-Z0-9._~:/?&=%+#-]+", source):
+                continue
+            if label in tags.get(s, {}):
+                continue
+            sources.setdefault(source, len(sources) + 1)
+            tags.setdefault(s, {})[label] = sources[source]
+            themes[label][status] += 1
+            if s in levels:
+                height, _ = levels[s]
+                if height and not levels[s][1].startswith("至少"):
+                    themes[label]["高度"] = max(themes[label]["高度"], height)
+                    themes[label]["连板"] += int(height >= 2)
+
+    def name(s):
+        return (
+            clean((rows[s].get("ext") or {}).get("name") or meta.get(s, {}).get("name"))
+            + " "
+            + s
+        )
+
+    def topic(s):
+        return "、".join(f"{k}〔{v}〕" for k, v in tags.get(s, {}).items()) or "待核"
+
+    up, down = groups["涨停"], groups["跌停"]
+    broken = events["炸板"]
+    heights = collections.defaultdict(list)
+    for s in up:
+        n, flag = levels[s]
+        heights[None if flag.startswith("至少") else n].append(s)
+    known = sorted((i for i in heights if i), reverse=True)
+    uncertain = any(flag != "核验" for _, flag in levels.values())
+    changes = [number(q["last_price"]) - number(q["prev_close"]) for q in rows.values()]
+    ratio = f"{len(broken) / (len(up) + len(broken)):.1%}" if up or broken else "无样本"
+    eligible = len(rows) - len(groups["缺限价"])
+    high = f"{known[0]} 板" if known else "待核"
+    amount = sum(number(r.get("amount")) or 0 for r in rows.values())
+    missing_amount = sum(number(r.get("amount")) is None for r in rows.values())
+    tier = (
+        " · ".join(f"{i} 板 {len(heights[i])} 家" for i in range(known[0], 0, -1))
+        if known
+        else "缺少连续交易日数据"
+    )
+    if None in heights:
+        tier += f" · 板数待核 {len(heights[None])} 家"
+
+    flag = "（含推算或缺失）" if uncertain else ""
+    upnum = sum(v > 0 for v in changes)
+    downnum = sum(v < 0 for v in changes)
+    lines = [
+        f"# A 股收盘复盘 · {day}",
+        "",
+        f"**已识别涨停 {len(up)} 家，跌停 {len(down)} 家，最高可识别 {high}{flag}。**",
+        "",
+        f"快照 {len(raw)} 行，收盘有效 {len(rows)} 家，停牌、缺值、重复或异日等剔除 {len(raw) - len(rows)} 行。可核限价 {eligible} 家，限价缺失或冲突 {len(groups['缺限价'])} 家。",
+        f"上涨 {sum(v > 0 for v in changes)} · 下跌 {sum(v < 0 for v in changes)} · 平盘 {changes.count(0)}。炸板 {len(broken)} 家，炸板率 {ratio}，触及跌停后收回 {len(events['撬板'])} 家。",
+        "",
+        "## 指数与市场宽度",
+        "",
+    ]
+    if changes:
+        lines.append(
+            f"- 上涨占比 {upnum / len(changes):.1%}，下跌占比 {downnum / len(changes):.1%}。"
+        )
+    if up or broken:
+        lines.append(
+            f"- 触及涨停 {len(up) + len(broken)} 家，收盘封住 {len(up)} 家，封板率 {len(up) / (len(up) + len(broken)):.1%}。"
+        )
+    if amount:
+        lines.append(
+            f"- 有效样本成交额 {amount / 100000000:.2f} 亿元，缺额 {missing_amount} 家。"
+        )
+    for code, title in INDEX.items():
+        bars = history.get(code, {})
+        last = bars.get(day)
+        prev = bars.get(calendar[1]) if len(calendar) > 1 else None
+        lines.append(
+            f"- {title} "
+            + (f"{last:.2f}（{last / prev - 1:+.2%}）" if last and prev else "缺数据")
+        )
+    if (
+        downnum > upnum
+        and history.get("000001.SH", {}).get(day)
+        and len(calendar) > 1
+        and history["000001.SH"].get(calendar[1])
+        and history["000001.SH"][day] > history["000001.SH"][calendar[1]]
+    ):
+        lines += [
+            "",
+            "上证指数收涨，但下跌家数多于上涨家数，指数强度未扩散至多数个股。",
+        ]
+    lines += ["", "## 题材与梯队", "", tier + flag, ""]
+    ranked = sorted(themes, key=lambda k: (-themes[k]["涨停"], -themes[k]["高度"], k))
+    lines.append("题材为资料中的概念归属，不据此推断当日涨跌原因。")
+    lines.append(
+        f"涨跌停题材覆盖 {sum(s in tags for s in up + down)}/{len(up) + len(down)}。一股多题材，各行不可相加。"
+    )
+    if ranked:
+        lines += [
+            "",
+            "| 题材或业务标签 | 涨停 | 跌停 | 首板 | 连板 | 高度与代表 |",
+            "|---|---:|---:|---:|---:|---|",
+        ]
+    for k in ranked:
+        t = themes[k]
+        if not t["涨停"] and not t["跌停"]:
+            continue
+        leaders = [
+            name(s)
+            for s in up
+            if k in tags.get(s, {})
+            and levels[s][0] == t["高度"]
+            and not levels[s][1].startswith("至少")
+        ]
+        first = sum(
+            k in tags.get(s, {}) and levels[s][0] == 1 and "至少" not in levels[s][1]
+            for s in up
+        )
+        peak = f"{t['高度']} 板 · {'、'.join(leaders[:3])}" if leaders else "—"
+        lines.append(
+            f"| {k} | {t['涨停']} | {t['跌停']} | {first} | {t['连板']} | {peak} |"
+        )
+    if known and ranked and themes[ranked[0]]["涨停"] > 1:
+        k = ranked[0]
+        top_match = [s for s in heights[known[0]] if k in tags.get(s, {})]
+        if all(s in tags for s in heights[known[0]]):
+            lines += [
+                "",
+                f"已标注样本中，{k}有 {themes[k]['涨停']} 家涨停，最高可识别梯队中有 {len(top_match)}/{len(heights[known[0]])} 家带此标签。"
+                + (
+                    "次日分开验证该方向的低位晋级和高位组的延续。"
+                    if not top_match
+                    else "次日对照高位延续和低位晋级。"
+                ),
+            ]
+    if not any(s in tags for s in up + down):
+        lines.append("缺少带来源的当日题材归属，不能判断主线。")
+    lines += ["", "## 涨停完整名单 · 从高到低", ""]
+    for height in known + ([None] if None in heights else []):
+        members = sorted(heights[height])
+        title = f"{height} 板" if height else "板数待核"
+        lines += [
+            f"### {title} · {len(members)} 家",
+            "",
+            "| 证券 | 收盘 | 板数口径 | 题材 |",
+            "|---|---:|---|---|",
+        ]
+        for s in members:
+            n, kind = levels[s]
+            kind = f"{kind} {n} 板" if kind.startswith("至少") else kind
+            lines.append(
+                f"| {name(s)} | {rows[s]['last_price']} | {kind} | {topic(s)} |"
+            )
+        lines.append("")
+    lines += [f"## 跌停完整名单 · {len(down)} 家", ""]
+    for s in sorted(down):
+        lines.append(f"- {name(s)} · {rows[s]['last_price']} · {topic(s)}")
+    if broken:
+        lines += ["", "## 触板未封", "", "、".join(name(s) for s in sorted(broken))]
+    if groups["缺限价"]:
+        lines += [
+            "",
+            "限价缺失或冲突（未计涨跌停）："
+            + "、".join(name(s) for s in groups["缺限价"]),
+        ]
+    lines += ["", "## 下一交易日观察", ""]
+    if len(known) > 1:
+        second = heights[known[1]]
+        lines.append(
+            f"- 竞价先列出 {known[1]} 板组 {len(second)} 家（{'、'.join(name(s) for s in sorted(second)[:4])}等），收盘核算晋级至 {known[1] + 1} 板的数量。若最高组断板，检查此组能否接续。"
+        )
+    if known:
+        top = heights[known[0]]
+        lines.append(
+            f"- 竞价至开盘后 30 分钟，记录高位组（{'、'.join(map(name, top[:5]))}）高低开、开板及回封。高位未回封且次高梯队同步转弱，降低对高度延续的判断。"
+        )
+    for k in [k for k in ranked if themes[k]["涨停"] >= 2][:3]:
+        cohort = sorted(
+            [s for s in up if k in tags.get(s, {})], key=lambda s: -(levels[s][0] or 0)
+        )
+        first = [
+            name(s) for s in cohort if levels[s][0] == 1 and "至少" not in levels[s][1]
+        ]
+        leaders = [
+            name(s)
+            for s in cohort
+            if levels[s][0] == themes[k]["高度"] and not levels[s][1].startswith("至少")
+        ]
+        if not leaders:
+            continue
+        lines.append(
+            f"- {k} · 观察 {'、'.join(leaders[:3])} 和同题材晋级数 / 今日 {len(cohort)} 家。"
+            + (
+                "跟踪首板候选 "
+                + "、".join(first[:3])
+                + f" 等，收盘计算晋级二板数 / {len(first)}。"
+                if first
+                else "跟踪是否新增首板。"
+            )
+            + "只有高位延续而低位无新增，按分化观察。"
+        )
+    weak = [k for k in ranked if themes[k]["跌停"] >= 2]
+    if weak:
+        weakest = max(weak, key=lambda k: themes[k]["跌停"])
+        lines.append(
+            f"- 风险端关注{weakest}的 {themes[weakest]['跌停']} 家跌停股（{'、'.join(name(s) for s in down if weakest in tags.get(s, {}))}），记录开盘后脱离跌停、收盘仍跌停及新增跌停数。"
+        )
+    lines.append(
+        f"- 尾盘按相同口径对比炸板率（本日 {ratio}）及跌停家数（本日 {len(down)}）。若两者同时上升，检查高位股是否出现负反馈。"
+    )
+    lines += [
+        "",
+        "## 数据口径与来源",
+        "",
+        f"QuantDash · CN_Stock 快照、标的限价、未复权日线。上海时间，数据采集 {data.get('asof', '归档未注明')}，生成 {dt.datetime.now(CN).isoformat(timespec='seconds')}。",
+        "限价按当次标的元数据匹配，未附生效日期时须复核。收盘等于限价才计入。炸板率 = 触板未封 /（涨停 + 触板未封）。",
+        "连板按上证指数交易日倒推，优先用逐日限价。仅有普通历史收盘时按 10% 或 20% 逐分四舍五入估算，不能排除除权和风险警示变更。至少表示回溯中断，不等于确定高度。",
+    ]
+    lines.extend(clean(message) for message in data.get("errors", []))
+    if sources:
+        lines += ["", "### 标签资料", ""]
+    for url, i in sources.items():
+        lines.append(f"- 〔{i}〕 {url}")
+    return "\n".join(lines)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--live", action="store_true")
+    mode.add_argument("--snapshot", type=Path)
+    parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--date", type=dt.date.fromisoformat)
+    parser.add_argument("--save-snapshot", type=Path)
+    args = parser.parse_args()
+    try:
+        extra = (
+            json.loads(args.evidence.read_text(encoding="utf8"))
+            if args.evidence
+            else {}
+        )
+        expected = args.date.isoformat() if args.date else None
+        data = (
+            live(expected)
+            if args.live
+            else json.loads(args.snapshot.read_text(encoding="utf8"))
+        )
+        if expected and data["day"] != expected:
+            raise ValueError("日期不匹配")
+        output = report(data, extra)
+        if args.save_snapshot:
+            with args.save_snapshot.open(
+                "x",
+                encoding="utf8",
+                opener=lambda path, flags: os.open(path, flags, 0o600),
+            ) as f:
+                json.dump(data, f, ensure_ascii=False)
+        print(output)
+    except Exception as exc:
+        status = getattr(exc, "status_code", None)
+        if status in (401, 403, 429):
+            sys.exit(f"QuantDash HTTP {status}，停止请求。请检查认证、套餐或限频。")
+        sys.exit("未生成复盘。检查 SDK、Key 环境变量、日期、收盘时间、网络或输入格式。")
