@@ -5,6 +5,8 @@
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
 
+**0.2.2** · [market-report](skills/market-report/SKILL.md) 的 HTML 和 Markdown 收盘笔记在标题区显示生成器版本 `market-report v0.2.2`，草稿和正式版都可核对。版本号由生成脚本写入，行情口径和复盘规则保持不变。
+
 **0.2.1** · 通过 QuantDash 的 Git 市场安装到 Codex 后，可[开启复盘前自动更新](#更新与版本检查)。首次配置后，`market-report` 在复盘前等待市场刷新，使用更新后的规则和脚本。
 
 **0.2.0 更新** · [market-report](skills/market-report/SKILL.md) 默认按第五版生成独立 HTML 和 Markdown。含七个宽基指数、行业与量能、盘中及盘后消息原文、题材逐股名单、连板晋级和次日三种情景。手机可查股，桌面可按章节浏览。新闻与题材由宿主联网核实，行情需个人授权的 QuantDash SDK、批量和分钟线权限或同日快照。缺项会标明草稿。历史板数分核验、推算和待核。[制作规范与额度](skills/market-report/references/daily.md) · 第三方目录可能仍是旧版本。

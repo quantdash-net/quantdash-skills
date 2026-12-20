@@ -16,6 +16,8 @@ from layout import CSS, JS
 FIELDS = "headline overview stance focus_review intraday weekly technical breadth style industry theme emotion leader catalyst levels sentiment positive neutral defensive".split()
 STAGES = ["竞价至 10:00", "午间", "14:30 至收盘", "收盘后"]
 NA = "待核"
+# Identify the renderer even in a standalone skill ZIP without a plugin manifest.
+GENERATOR = "market-report v0.2.2"
 
 
 def template(day):
@@ -92,7 +94,7 @@ class Note:
     def __init__(self, day):
         self.day = day
         self.week = "一二三四五六日"[dt.date.fromisoformat(day).weekday()]
-        self.md = [f"# A 股收盘笔记｜{day}　星期{self.week}"]
+        self.md = [f"# A 股收盘笔记｜{day}　星期{self.week}", GENERATOR]
         self.sections = [("", [])]
         self.metrics = []
 
@@ -151,7 +153,8 @@ class Note:
         main = (
             '<section class="hero"><em>沪深北　 /　 周'
             + self.week
-            + '收盘</em><h1>A 股收盘笔记</h1><div class="metrics">'
+            + '收盘</em><h1>A 股收盘笔记</h1>'
+            + f'<em>{GENERATOR}</em><div class="metrics">'
         )
         main += (
             "".join(f"<div>{k}<b>{v}</b></div>" for k, v in self.metrics)

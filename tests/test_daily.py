@@ -104,6 +104,17 @@ class DailyTest(unittest.TestCase):
         self.assertNotIn("海南自贸", page)
         self.assertNotIn("草稿", md)
 
+    def test_renderer_version_in_both_formats(self):
+        for draft in (False, True):
+            with self.subTest(draft=draft):
+                md, page = generate(*sample(), draft=draft)
+                label = "market-report v0.2.2"
+                self.assertIn(label, md.split("## ", 1)[0].splitlines())
+                self.assertIn(f"</h1><em>{label}</em>", page)
+                for doc in (md, page):
+                    self.assertEqual(doc.count(label), 1)
+                    self.assertEqual("草稿" in doc, draft)
+
     def test_news_validation(self):
         for bad in [
             "2025-03-17T21:05:00+08:00",
