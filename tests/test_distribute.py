@@ -62,7 +62,10 @@ class Distribution(unittest.TestCase):
                     self.assertEqual(metadata["slug"], "quantdash-market-report")
                     self.assertEqual(metadata["version"], "0.2.3")
                     self.assertEqual(metadata["displayName"], "每日复盘")
-                    self.assertEqual({f.get_filename() for f in files}, set(self.files))
+                    expected = set(self.files)
+                    if channel == "tencent":
+                        expected.remove("LICENSE.md")
+                    self.assertEqual({f.get_filename() for f in files}, expected)
                     if channel == "clawhub":
                         self.assertTrue(metadata["acceptLicenseTerms"])
                         self.assertEqual(metadata["ownerHandle"], "quantdash-net")
@@ -71,6 +74,8 @@ class Distribution(unittest.TestCase):
                         doc = files[0].get_payload(decode=True)
                         self.assertIn(b'slug: "quantdash-market-report"', doc)
                         self.assertIn(b'version: "0.2.3"', doc)
+                        self.assertIn(b"## License\n\n```text\nMIT\n```", doc)
+                        self.assertIn("LICENSE.md", self.files)
                         self.assertEqual(metadata["license"], "MIT")
                         self.assertNotIn("acceptLicenseTerms", metadata)
 
@@ -105,6 +110,9 @@ class Distribution(unittest.TestCase):
             dashboard = Mock(status=200)
             dashboard.read.return_value = json.dumps({"skills": [item]}).encode()
             receipt = Mock(status=status)
+            for response in (dashboard, receipt):
+                response.getheader.return_value = "test"
+                response.headers.get_content_type.return_value = "application/json"
             receipt.read.return_value = b'{"skillId":"ok"}'
             with patch.object(d.http.client, "HTTPSConnection") as connect:
                 conn = connect.return_value

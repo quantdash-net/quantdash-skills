@@ -41,9 +41,21 @@ def tencent_upload(token, form, key, version):
                "Accept": "application/json"}
 
     def exchange(method, path, data=None):
+        start = time.monotonic()
         conn.request(method, path, body=data, headers=headers)
         response = conn.getresponse()
         body = response.read()
+        # Record only transport measurements and known provider identifiers, never
+        # unfiltered responses, credentials, cookies or other account data.
+        server = response.getheader("Server", "").lower()
+        provider = next((n for n in ("edgeone", "cloudflare", "nginx", "tencent", "envoy")
+                         if n in server), "other")
+        mime = response.headers.get_content_type()
+        kind = mime if mime in ("application/json", "text/plain", "text/html") else "other"
+        trace = response.getheader("EO-LOG-UUID") or response.getheader("X-Request-ID") or ""
+        trace = trace if re.fullmatch(r"[0-9a-fA-F-]{16,48}", trace) else "-"
+        print(f"腾讯 {method} HTTP {response.status} {time.monotonic()-start:.1f}s "
+              f"{provider} {kind} {len(body)}B trace={trace}", flush=True)
         if not 200 <= response.status < 300:
             raise urllib.error.HTTPError(base + path, response.status, "Request failed",
                                          {}, io.BytesIO(body))
@@ -177,6 +189,9 @@ def sync_one(channel, key, version, files, token):
         lines = [line for line in front.splitlines() if line.partition(":")[0] not in fields]
         lines.extend(f"{k}: {json.dumps(payload[k], ensure_ascii=False)}" for k in fields)
         files = dict(files)
+        # SkillHub may reject LICENSE* attachments. Keep the complete notice inline.
+        license_text = files.pop("LICENSE.md").decode().strip()
+        body = body.rstrip() + "\n\n## License\n\n```text\n" + license_text + "\n```\n"
         files["SKILL.md"] = ("---\n" + "\n".join(lines) + "\n---\n" + body).encode()
     form = multipart(payload, files)
     if not token:
@@ -292,7 +307,10 @@ def run(channel, version, directory, token=None, publish=False, skill=None):
             state = f"无法核验或提交（{type(exc).__name__}）"
             failed = True
         print(f"- {channel} {key} {current} → {version} {state}", flush=True)
-        time.sleep(1 if token else 0.25)
+        if channel == "tencent" and publish and not skill and state in ("已公开", "已提交，待公开核验"):
+            time.sleep(21)  # Keep community uploads below three per rolling minute.
+        else:
+            time.sleep(1 if token else 0.25)
     return 1 if failed else 0
 
 
