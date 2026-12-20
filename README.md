@@ -15,13 +15,24 @@
 
 ## 先试一个研究任务
 
+以下入口每小时按平台公开版本核验。未公开的渠道不展示链接。[公开版本清单](channels.json)
+
+<!-- channels:start -->
 | 任务 | 腾讯 SkillHub | ClawHub |
 |---|---|---|
 | 列出 AKShare 调用和未覆盖项 | [迁移助手](https://skillhub.cn/skills/user_4b50b63b/quantdash-akshare-migration) | [迁移助手](https://clawhub.ai/quantdash-net/quantdash-akshare-migration) |
 | 核对一只股票的报价和时间 | [行情快照](https://skillhub.cn/skills/user_4b50b63b/quantdash-stock-quotes) | [行情快照](https://clawhub.ai/quantdash-net/quantdash-stock-quotes) |
-| A 股收盘复盘与自选股简报 | [每日复盘](https://skillhub.cn/skills/user_4b50b63b/quantdash-market-report) | [研究日报](https://clawhub.ai/quantdash-net/quantdash-market-report) |
-| 根据开盘前的条件筛选 A 股 | [盘前筛选](https://skillhub.cn/skills/user_4b50b63b/quantdash-screen-premarket-stocks) | — |
-| 分批下载历史 K 线并检查缺行 | [历史行情](https://skillhub.cn/skills/user_4b50b63b/quantdash-download-market-data) | — |
+| 生成 A 股收盘复盘与次日观察清单 | [每日复盘](https://skillhub.cn/skills/user_4b50b63b/quantdash-market-report) | [每日复盘](https://clawhub.ai/quantdash-net/quantdash-market-report) |
+| 根据开盘前的条件筛选 A 股 | [盘前筛选](https://skillhub.cn/skills/user_4b50b63b/quantdash-screen-premarket-stocks) | [盘前筛选](https://clawhub.ai/quantdash-net/quantdash-screen-premarket-stocks) |
+| 分批下载历史 K 线并检查缺行 | [历史下载](https://skillhub.cn/skills/user_4b50b63b/quantdash-download-market-data) | [历史下载](https://clawhub.ai/quantdash-net/quantdash-download-market-data) |
+| 分析个股日线趋势、均线和量价变化 | [个股分析](https://skillhub.cn/skills/user_4b50b63b/quantdash-stock-analysis) | [个股分析](https://clawhub.ai/quantdash-net/quantdash-stock-analysis) |
+| 按共同交易日比较多只股票的收益 | [股票对比](https://skillhub.cn/skills/user_4b50b63b/quantdash-stock-comparison) | [股票对比](https://clawhub.ai/quantdash-net/quantdash-stock-comparison) |
+| 统计股票池上涨、持平和下跌家数 | [市场概览](https://skillhub.cn/skills/user_4b50b63b/quantdash-market-overview) | [市场概览](https://clawhub.ai/quantdash-net/quantdash-market-overview) |
+| 对齐交易日后比较 ETF 回撤和波动 | [ETF 研究](https://skillhub.cn/skills/user_4b50b63b/quantdash-etf-research) | [ETF 研究](https://clawhub.ai/quantdash-net/quantdash-etf-research) |
+| 分析盘中分钟行情与成交量 | [分钟研究](https://skillhub.cn/skills/user_4b50b63b/quantdash-minute-research) | [分钟研究](https://clawhub.ai/quantdash-net/quantdash-minute-research) |
+| 检查行情表的缺行、重复和异常价格 | [数据质检](https://skillhub.cn/skills/user_4b50b63b/quantdash-data-quality) | [数据质检](https://clawhub.ai/quantdash-net/quantdash-data-quality) |
+| 规划本地 SQLite 行情库和增量写入 | [行情建库](https://skillhub.cn/skills/user_4b50b63b/quantdash-build-stock-database) | [行情建库](https://clawhub.ai/quantdash-net/quantdash-build-stock-database) |
+<!-- channels:end -->
 
 [先试无 Key 扫描示例](https://github.com/quantdash-net/quantdash-akshare-adapter/blob/main/examples/akshare-scan.ipynb)。安装技能后可要求助手「只扫描当前 Python 项目中的 AKShare 调用，按文件和行号列出候选映射，不运行项目、不请求行情、不修改文件」。本地扫描需安装迁移工具。真实行情需另配数据工具和个人 Key。
 
