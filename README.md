@@ -5,6 +5,8 @@
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
 
+**维护者与新会话请先读 [必读.md](https://github.com/quantdash-net/quantdash-skills/blob/main/必读.md)**，了解默认约定、发版步骤、渠道故障处理和待验证事项。
+
 **12 个技能均支持使用前刷新** · 通过 Codex 的 QuantDash Git 市场安装并[开启自动更新](#更新与版本检查)后，任一技能都能在任务开始时检查更新。多技能任务共用同一版本。普通推送不触发正式发布，详见[维护者发布流程](#维护者发布流程)。
 
 **0.2.2** · [market-report](skills/market-report/SKILL.md) 的 HTML 和 Markdown 收盘笔记在标题区显示生成器版本 `market-report v0.2.2`，草稿和正式版都可核对。版本号由生成脚本写入，行情口径和复盘规则保持不变。
