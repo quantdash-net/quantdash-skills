@@ -1,6 +1,6 @@
 # QuantDash Skills
 
-<!-- profile-summary: 12 个量化技能，含 A 股收盘笔记、消息溯源、题材梯队、次日观察与 AKShare 迁移 -->
+<!-- profile-summary: 12 个量化技能，含版本检查、A 股收盘笔记、消息溯源、题材梯队、次日观察与 AKShare 迁移 -->
 <!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
@@ -19,11 +19,41 @@
 |---|---|---|
 | 列出 AKShare 调用和未覆盖项 | [迁移助手](https://skillhub.cn/skills/user_4b50b63b/quantdash-akshare-migration) | [迁移助手](https://clawhub.ai/quantdash-net/quantdash-akshare-migration) |
 | 核对一只股票的报价和时间 | [行情快照](https://skillhub.cn/skills/user_4b50b63b/quantdash-stock-quotes) | [行情快照](https://clawhub.ai/quantdash-net/quantdash-stock-quotes) |
-| 把自选股整理成 Markdown 简报 | [每日复盘](https://skillhub.cn/skills/user_4b50b63b/quantdash-market-report) | [研究日报](https://clawhub.ai/quantdash-net/quantdash-market-report) |
+| A 股收盘复盘与自选股简报 | [每日复盘](https://skillhub.cn/skills/user_4b50b63b/quantdash-market-report) | [研究日报](https://clawhub.ai/quantdash-net/quantdash-market-report) |
 | 根据开盘前的条件筛选 A 股 | [盘前筛选](https://skillhub.cn/skills/user_4b50b63b/quantdash-screen-premarket-stocks) | — |
 | 分批下载历史 K 线并检查缺行 | [历史行情](https://skillhub.cn/skills/user_4b50b63b/quantdash-download-market-data) | — |
 
 [先试无 Key 扫描示例](https://github.com/quantdash-net/quantdash-akshare-adapter/blob/main/examples/akshare-scan.ipynb)。安装技能后可要求助手「只扫描当前 Python 项目中的 AKShare 调用，按文件和行号列出候选映射，不运行项目、不请求行情、不修改文件」。本地扫描需安装迁移工具。真实行情需另配数据工具和个人 Key。
+
+## 在 Codex CLI 安装完整技能包（推荐）
+
+支持 `codex plugin` 的版本可以从 GitHub 添加 QuantDash 自建市场。已按需安装同名技能时，选一种方式保留即可。
+
+```bash
+codex plugin marketplace add https://github.com/quantdash-net/quantdash-skills.git
+codex plugin add quantdash-skills@quantdash
+```
+
+重开会话，输入「用 akshare-migration 帮我检查当前项目的迁移范围，只列清单，不改代码」。此技能包不包含行情服务，真实取数需另行配置。
+
+## 更新与版本检查
+
+通过上面命令安装后，支持后台刷新的 Codex 启动时会检查 GitHub 市场，新开会话加载更新。已在 Codex CLI 0.172.0-alpha.2 验证。客户端版本、网络、固定 Git 引用或管理员策略可能影响刷新。Git 市场跟踪仓库分支，稳定版以 [GitHub Release](https://github.com/quantdash-net/quantdash-skills/releases/latest) 为准。ZIP、本地复制和第三方商店独立更新。
+
+可选在现有 `~/.codex/config.toml` 的 `[marketplaces.quantdash]` 段内设置 `auto_update = true`，启用支持该选项的客户端在列出插件时检查更新。不要重复创建该段。
+
+在[量研台 AI 工具](https://quantdash-marketlab.pages.dev/?template=ai)复制版本检查提示词，或在仓库根目录运行 [只读检查](tools/check_codex_update.py)：
+
+```bash
+python tools/check_codex_update.py
+```
+
+该脚本只查询本地 Codex 插件列表和 GitHub 公开版本，不下载或执行远端代码。加入本机启动任务时可加 `--quiet`。间隔 12 秒复查仍落后才提醒（退出码 1），已是新版时静默（0），无法确认时不报过期（2）。若重启后仍落后，再依次运行以下命令并重开会话。
+
+```bash
+codex plugin marketplace upgrade quantdash
+codex plugin add quantdash-skills@quantdash
+```
 
 ## 用 Skills CLI 按需安装
 
@@ -33,19 +63,6 @@
 npx skills add quantdash-net/quantdash-skills --list
 npx skills add quantdash-net/quantdash-skills --skill akshare-migration -a codex
 ```
-
-## 在 Codex CLI 安装完整技能包
-
-支持 `codex plugin` 的版本可以从 GitHub 添加 QuantDash 自建市场。已按需安装同名技能时，选一种方式保留即可。
-
-```bash
-codex plugin marketplace add https://github.com/quantdash-net/quantdash-skills.git
-codex plugin add quantdash-skills@quantdash
-```
-
-已安装旧版时先运行 `codex plugin marketplace upgrade quantdash` 刷新市场，再运行 `codex plugin add quantdash-skills@quantdash`，重开会话后核对 market-report 是否包含 scripts/daily.py。
-
-重开会话，输入「用 akshare-migration 帮我检查当前项目的迁移范围，只列清单，不改代码」。此技能包不包含行情服务，真实取数需另行配置。
 
 ## 通过 Claude Code 安装
 
