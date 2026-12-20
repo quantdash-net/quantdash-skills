@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError
@@ -90,12 +91,25 @@ class Distribution(unittest.TestCase):
                     with self.assertRaises(HTTPError):
                         d.publisher_status("clawhub", "stock-quotes", "0.2.3", "test", {})
 
+    def test_tencent_upload_no_redirect_or_secret_in_arguments(self):
+        for status in (307, 400, 522):
+            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout=b"{}" + str(status).encode())) as send:
+                with self.assertRaises(HTTPError):
+                    d.tencent_upload("private-test", (b"data", "multipart/form-data"))
+                self.assertEqual(send.call_count, 1)
+                args = send.call_args.args[0]
+                self.assertNotIn("private-test", str(args))
+                self.assertNotIn("--location", args)
+                self.assertTrue(args[-1].startswith("https://api.skillhub.cn/"))
+                self.assertEqual(send.call_args.kwargs["input"], b"Authorization: Bearer private-test\n")
+
     def test_post_timeout_never_retries(self):
         with patch("urllib.request.build_opener") as opener:
             send = opener.return_value.open
             send.side_effect = TimeoutError()
             with self.assertRaises(TimeoutError):
-                d.request("tencent", d.PATHS["tencent"], "test", (b"body", "text/plain"))
+                d.request("clawhub", d.PATHS["clawhub"], "test", (b"body", "text/plain"))
             self.assertEqual(send.call_count, 1)
             send.reset_mock()
             send.side_effect = HTTPError("url", 522, "", {}, None)

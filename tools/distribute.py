@@ -1,11 +1,14 @@
 """Preview or submit verified GitHub release assets to existing QuantDash listings."""
 import argparse
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -25,11 +28,38 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def tencent_upload(token, form):
+    """Use curl's negotiated HTTP/2 transport, once, only to the official publisher."""
+    if not token or any(c.isspace() for c in token):
+        raise ValueError("Invalid credential")
+    url = CHANNELS["tencent"][0] + PATHS["tencent"]
+    data, content_type = form
+    with tempfile.NamedTemporaryFile() as f:
+        f.write(data)
+        f.flush()
+        result = subprocess.run(
+            ["curl", "-q", "--silent", "--max-time", "120", "--http2",
+             "--header", "@-", "--header", "Content-Type: " + content_type,
+             "--header", "Accept: application/json", "--data-binary", "@" + f.name,
+             "--write-out", "%{http_code}", url],
+            input=("Authorization: Bearer " + token + "\n").encode(), capture_output=True,
+            env={k: v for k, v in os.environ.items() if k != "PUBLISH_TOKEN"},
+        )
+    if result.returncode:
+        raise OSError("Upload transport failed")
+    status, body = int(result.stdout[-3:]), result.stdout[:-3]
+    if not 200 <= status < 300:
+        raise urllib.error.HTTPError(url, status, "Upload failed", {}, io.BytesIO(body))
+    return json.loads(body)
+
+
 def request(channel, path, token=None, form=None):
     headers = {"Accept": "application/json", "User-Agent": "QuantDash-Skills-Release"}
     if token:
         headers["Authorization"] = "Bearer " + token
     data = None
+    if form and channel == "tencent" and path == PATHS[channel]:
+        return tencent_upload(token, form)
     if form:
         data, headers["Content-Type"] = form
     req = urllib.request.Request(CHANNELS[channel][0] + path, data=data, headers=headers)
@@ -194,7 +224,7 @@ def publisher_status(channel, key, version, token, records):
 
 def error_hint(exc):
     # Only a machine code and allowlisted validation keywords may enter public CI logs.
-    if exc.code not in (400, 409, 422, 429) or not exc.fp:
+    if not exc.fp:
         return ""
     raw = exc.read(8192).decode("utf-8", "replace")
     try:
@@ -202,7 +232,7 @@ def error_hint(exc):
     except ValueError:
         body = {}
     code = body.get("code") if isinstance(body, dict) else None
-    words = ("version", "slug", "name", "description", "summary", "category", "icon",
+    words = ("timeout", "timed out", "cloudflare", "edgeone", "gateway", "origin", "version", "slug", "name", "description", "summary", "category", "icon",
              "payload", "license", "changelog", "SKILL.md", "files", "multipart", "invalid",
              "missing", "format", "size", "limit", "duplicate", "blocked", "security",
              "版本", "名称", "分类", "描述", "图标", "审核", "文件", "类型", "格式", "敏感",
