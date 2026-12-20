@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 from pathlib import Path
 import sys
 import tempfile
@@ -108,7 +109,8 @@ class DailyTest(unittest.TestCase):
         for draft in (False, True):
             with self.subTest(draft=draft):
                 md, page = generate(*sample(), draft=draft)
-                label = "market-report v0.2.2"
+                manifest = Path(__file__).resolve().parents[1] / ".codex-plugin/plugin.json"
+                label = "market-report v" + json.loads(manifest.read_text(encoding="utf-8"))["version"]
                 self.assertIn(label, md.split("## ", 1)[0].splitlines())
                 self.assertIn(f"</h1><em>{label}</em>", page)
                 for doc in (md, page):

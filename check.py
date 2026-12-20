@@ -23,7 +23,9 @@ def check_version():
     changed = subprocess.check_output([
         "git", "diff", "--name-only", latest, "--", "skills", "tools/check_codex_update.py",
     ])
-    if number(versions[0]) < number(latest) or (changed and number(versions[0]) == number(latest)):
+    if number(versions[0]) < number(latest):
+        raise SystemExit(f"Plugin version older than {latest}")
+    if changed and number(versions[0]) == number(latest) and "--allow-pending" not in sys.argv:
         raise SystemExit(f"Bump both plugin versions beyond {latest} for changed skills")
 
 

@@ -135,6 +135,19 @@ claude plugin install quantdash-mcp@quantdash
 
 运行 python check.py 检查清单和示例。Actions 每周一自动检查结构、SDK 版本、样例语法并重新打包 skills.zip；SDK 更新导致检查失败时，维护者需要按接口文档复核并同步 README。自动化不改研究规则。样本范围按套餐与最近一年可用区间核实。原始盘前脚本来自官方 QuantDash 仓库，许可见 LICENSE。
 
-发布前同步递增 `.codex-plugin/plugin.json` 和 `.claude-plugin/plugin.json` 的版本。完整拉取历史和标签后运行 `python3 check.py --check-version`。CI 和发布工作流会核对两个清单、检查技能或刷新工具相对最近发布标签的变动是否已升版，并运行单元测试。
+## 维护者发布流程
 
-从已提交的源码生成分发包可运行 `python package_skills.py`。仅打包 HEAD 中的技能、插件清单与 MIT 许可，产物在 dist/。
+技能修改在基于最新 `main` 的 `release/` 候选分支上提交。提交标题用一句话说明用户能看到的变化，发布说明会自动收集这些标题。Git 市场用户直接跟踪默认分支，因此未发布的技能改动请留在候选分支。普通推送只做检查，不创建 Release。
+
+明确要求发布时，推送本次候选分支，运行 [Publish skill bundles](https://github.com/quantdash-net/quantdash-skills/actions/workflows/bundles.yml)。选择候选分支，默认只预演，勾选 `publish` 才正式发布。也可以在候选分支使用 GitHub CLI。
+
+```bash
+git push -u origin HEAD
+gh workflow run bundles.yml --ref "$(git branch --show-current)" -f publish=true
+```
+
+工作流根据最近的正式版本标签递增补丁号，同步两个插件清单和报告生成器，生成变更清单，执行单元测试、结构和 SDK 检查，构建并校验 13 个 ZIP。正式模式下才快进 `main`、创建 GitHub Release，并下载校验所有附件。发布后以 [最新版本](https://github.com/quantdash-net/quantdash-skills/releases/latest) 和工作流结果为准。无技能或插件改动时跳过，单独同步第三方渠道不会占用版本号。
+
+候选分支需包含最新主分支，主分支推进时先合入最新内容并重新检查。如果主分支已更新而 Release 尚未创建，先核对标签和草稿。没有同名标签或草稿时可从 `main` 重试，沿用已准备的版本号。已有标签或草稿时先核对提交和附件，避免覆盖。发布工作流本身的改动先单独部署到主分支。
+
+从已提交的源码生成分发包可运行 `python3 package_skills.py`。仅打包 HEAD 中的技能、插件清单、README 与 MIT 许可，产物在 dist/。

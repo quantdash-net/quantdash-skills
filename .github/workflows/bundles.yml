@@ -1,31 +1,70 @@
 name: Publish skill bundles
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to main and GitHub Releases (unchecked = preview only)"
+        type: boolean
+        default: false
 permissions:
   contents: write
 concurrency: skill-release
 jobs:
   release:
-    if: github.repository == 'quantdash-net/quantdash-skills' && github.ref == 'refs/heads/main'
+    if: github.repository == 'quantdash-net/quantdash-skills' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-24.04
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Prepare version and notes
+        id: plan
+        run: |
+          git merge-base --is-ancestor origin/main HEAD
+          python3 tools/prepare_release.py --notes "$RUNNER_TEMP/notes.md" --output "$GITHUB_OUTPUT"
+          if test -f "$RUNNER_TEMP/notes.md"; then
+            cat "$RUNNER_TEMP/notes.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo '没有待发布的技能或插件改动，跳过发布。' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Commit version locally
+        if: steps.plan.outputs.version != ''
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          git add .codex-plugin/plugin.json .claude-plugin/plugin.json skills/market-report/scripts/daily.py
+          if ! git diff --cached --quiet; then
+            git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m "Release v$VERSION"
+          fi
       - name: Run unit tests
+        if: steps.plan.outputs.version != ''
         run: |
           python3 -m venv "$RUNNER_TEMP/test-env"
           "$RUNNER_TEMP/test-env/bin/python" -m pip install --only-binary=:all: pandas==2.2.3
           "$RUNNER_TEMP/test-env/bin/python" -m unittest discover -s tests
-      - run: |
-          python3 check.py --check-version
+      - name: Check and package tested commit
+        if: steps.plan.outputs.version != ''
+        run: |
+          python3 check.py --check-version --check-release
           python3 package_skills.py
           (cd dist && sha256sum -c SHA256SUMS)
-      - env:
+          git diff --exit-code HEAD
+      - name: Publish verified commit and bundles
+        if: inputs.publish && steps.plan.outputs.version != ''
+        env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          version=$(jq -er '.version | select(test("^[0-9]+[.][0-9]+[.][0-9]+$"))' .claude-plugin/plugin.json)
-          gh release create "v$version" --target "$GITHUB_SHA" \
-            --title "QuantDash Skills $version · 12 个量化研究技能" \
-            --notes '单个 ZIP 只含对应技能及许可。quantdash-skills.zip 为完整的纯技能插件。真实行情需要另行配置 MCP 或 Python SDK 和个人 Key。代码 MIT，行情权限另计。下载后可对照 SHA256SUMS 校验。' \
-            dist/*.zip dist/SHA256SUMS
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$(git rev-parse origin/main)"
+          test -z "$(git ls-remote origin "refs/tags/v$VERSION")"
+          git -c credential.helper='!gh auth git-credential' push origin HEAD:refs/heads/main
+          gh release create "v$VERSION" --target "$(git rev-parse HEAD)" \
+            --title "QuantDash Skills $VERSION · 12 个量化研究技能" \
+            --notes-file "$RUNNER_TEMP/notes.md" dist/*.zip dist/SHA256SUMS
+          gh release download "v$VERSION" --dir "$RUNNER_TEMP/verify"
+          (cd "$RUNNER_TEMP/verify" && sha256sum -c "$GITHUB_WORKSPACE/dist/SHA256SUMS")
+          cmp dist/SHA256SUMS "$RUNNER_TEMP/verify/SHA256SUMS"
+          echo "[已发布 v$VERSION](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION)" >> "$GITHUB_STEP_SUMMARY"
