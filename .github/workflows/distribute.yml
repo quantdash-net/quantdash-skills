@@ -1,0 +1,46 @@
+name: Sync skill stores
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: skill-store-sync
+jobs:
+  sync:
+    if: github.repository == 'quantdash-net/quantdash-skills' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - channel: tencent
+            credential: SKILLHUB_TOKEN
+          - channel: clawhub
+            credential: CLAWHUB_TOKEN
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+      - name: Verify latest stable release
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          git merge-base --is-ancestor "$tag" HEAD
+          test "$(git show "$tag:.codex-plugin/plugin.json" | jq -r .version)" = "${tag#v}"
+          gh release download "$tag" --dir "$RUNNER_TEMP/assets"
+          echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+      - name: Check public listings and bundles
+        env:
+          CHANNEL: ${{ matrix.channel }}
+          VERSION: ${{ steps.source.outputs.version }}
+          CONFIGURED: ${{ secrets[matrix.credential] != '' }}
+        run: |
+          set -euo pipefail
+          echo "$CHANNEL token configured=$CONFIGURED"
+          python3 -m tools.distribute "$CHANNEL" "$VERSION" "$RUNNER_TEMP/assets" | tee -a "$GITHUB_STEP_SUMMARY"
