@@ -1,9 +1,11 @@
 # QuantDash Skills
 
-<!-- profile-summary: 12 个量化技能，含版本检查、A 股收盘笔记、消息溯源、题材梯队、次日观察与 AKShare 迁移 -->
+<!-- profile-summary: 12 个量化技能，含 Codex 复盘前更新、A 股收盘笔记、消息溯源、题材梯队、次日观察与 AKShare 迁移 -->
 <!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
+
+**0.2.1** · 通过 QuantDash 的 Git 市场安装到 Codex 后，可[开启复盘前自动更新](#更新与版本检查)。首次配置后，`market-report` 在复盘前等待市场刷新，使用更新后的规则和脚本。
 
 **0.2.0 更新** · [market-report](skills/market-report/SKILL.md) 默认按第五版生成独立 HTML 和 Markdown。含七个宽基指数、行业与量能、盘中及盘后消息原文、题材逐股名单、连板晋级和次日三种情景。手机可查股，桌面可按章节浏览。新闻与题材由宿主联网核实，行情需个人授权的 QuantDash SDK、批量和分钟线权限或同日快照。缺项会标明草稿。历史板数分核验、推算和待核。[制作规范与额度](skills/market-report/references/daily.md) · 第三方目录可能仍是旧版本。
 
@@ -49,22 +51,43 @@ codex plugin add quantdash-skills@quantdash
 
 ## 更新与版本检查
 
-通过上面命令安装后，支持后台刷新的 Codex 启动时会检查 GitHub 市场，新开会话加载更新。已在 Codex CLI 0.172.0-alpha.2 验证。客户端版本、网络、固定 Git 引用或管理员策略可能影响刷新。Git 市场跟踪仓库分支，稳定版以 [GitHub Release](https://github.com/quantdash-net/quantdash-skills/releases/latest) 为准。ZIP、本地复制和第三方商店独立更新。
+Codex 的 Git 市场跟踪本仓库默认分支。支持后台刷新的客户端在启动后异步检查市场，首个任务可能先读到本地缓存。列出插件也不能保证等到刷新完成。**已有安装无需每次重新执行 `plugin add`。**
 
-可选在现有 `~/.codex/config.toml` 的 `[marketplaces.quantdash]` 段内设置 `auto_update = true`，启用支持该选项的客户端在列出插件时检查更新。不要重复创建该段。
+### 一次设置，后续复盘前更新
 
-在[量研台 AI 工具](https://quantdash-marketlab.pages.dev/?template=ai)复制版本检查提示词，或在仓库根目录运行 [只读检查](tools/check_codex_update.py)：
+1. 使用上面的 Git 市场安装方式，确认只保留一个 `market-report`。在 `$CODEX_HOME/config.toml`（默认 `~/.codex/config.toml`）已有的 `[marketplaces.quantdash]` 段加上或修改这一行，保留原有来源配置，不要重复创建该段。
+
+   ```toml
+   auto_update = true
+   ```
+
+2. **已安装 0.2.0 或更早版本**的用户需要先让 Codex 取得一次带更新逻辑的插件。重启后如果仍是旧版，执行下列命令并新开会话。已是 0.2.1 或更新版本可跳过。
+
+   ```bash
+   codex plugin marketplace upgrade quantdash
+   ```
+
+3. 照常说「用 market-report 复盘最近一个 A 股交易日」。支持执行命令的 Codex 按技能指引，在开始复盘前调用本地工具等待市场刷新。工具核对插件版本，返回本次要读的 `SKILL.md` 路径。规范与脚本跟随同一目录。其他技能也随整个插件更新，已打开的会话可能需要新开会话才能识别新的技能列表。
+
+此功能需 Python 3.11+、Git、支持 `codex plugin` 的 CLI、联网及插件目录写权限。只对启用的官方 HTTPS Git 安装生效，支持默认分支或 `main`。固定标签、提交、其他来源、关闭自动更新或指定离线时跳过。网络或权限不足时优先沿用可读的本地版本。将上述设置改为 `false` 可关闭复盘前刷新，客户端自身的后台刷新由 Codex 控制。工具不安装 SDK、不请求行情、不修改配置。
+
+**适用范围** 仅在宿主执行了上述步骤时生效。Git 默认分支可能领先于 [GitHub Release](https://github.com/quantdash-net/quantdash-skills/releases/latest)。ZIP、复制目录、Skills CLI、其他商店和只读托管客户端按各自的更新机制处理。
+
+### 诊断或在启动前同步
+
+可在[量研台 AI 工具](https://quantdash-marketlab.pages.dev/?template=ai)复制版本检查提示词，也可在本仓库根目录运行[检查工具](tools/check_codex_update.py)。默认模式对比本机版本和 GitHub Release，落后时等 12 秒复查，退出码 0 表示未落后，1 表示仍落后，2 表示无法确认。
 
 ```bash
-python tools/check_codex_update.py
+python3 tools/check_codex_update.py
 ```
 
-该脚本只查询本地 Codex 插件列表和 GitHub 公开版本，不下载或执行远端代码。加入本机启动任务时可加 `--quiet`。间隔 12 秒复查仍落后才提醒（退出码 1），已是新版时静默（0），无法确认时不报过期（2）。若重启后仍落后，再依次运行以下命令并重开会话。
+若需在启动 Codex 前同步全部 12 个技能，可将以下命令放到现有启动脚本中，在启动 Codex 前等待它结束。用稳定的仓库绝对路径，避免从本次可能被替换的缓存目录启动。它和复盘前使用的是同一工具，退出码 0 表示刷新并核验通过，3 表示未开启或来源不适用，2 表示无法确认。可加 `--quiet` 隐藏输出。
 
 ```bash
-codex plugin marketplace upgrade quantdash
-codex plugin add quantdash-skills@quantdash
+python3 -I tools/check_codex_update.py --refresh
 ```
+
+在 Codex CLI 0.172.0-alpha.2 用本地 Git 镜像测试了升级、重复刷新和离线保留缓存。其他客户端版本可能有不同的缓存布局和策略。
 
 ## 用 Skills CLI 按需安装
 
@@ -109,5 +132,7 @@ claude plugin install quantdash-mcp@quantdash
 | [生成行情研究日报](skills/market-report/SKILL.md) | 生成 A 股收盘 HTML、Markdown 和次日观察，或自选股简报 |
 
 运行 python check.py 检查清单和示例。Actions 每周一自动检查结构、SDK 版本、样例语法并重新打包 skills.zip；SDK 更新导致检查失败时，维护者需要按接口文档复核并同步 README。自动化不改研究规则。样本范围按套餐与最近一年可用区间核实。原始盘前脚本来自官方 QuantDash 仓库，许可见 LICENSE。
+
+发布前同步递增 `.codex-plugin/plugin.json` 和 `.claude-plugin/plugin.json` 的版本。完整拉取历史和标签后运行 `python3 check.py --check-version`。CI 和发布工作流会核对两个清单、检查技能或刷新工具相对最近发布标签的变动是否已升版，并运行单元测试。
 
 从已提交的源码生成分发包可运行 `python package_skills.py`。仅打包 HEAD 中的技能、插件清单与 MIT 许可，产物在 dist/。

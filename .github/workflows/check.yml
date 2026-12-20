@@ -11,7 +11,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: python3 check.py --check-release
+        with:
+          fetch-depth: 0
+      - run: python3 -m unittest discover -s tests
+      - run: python3 check.py --check-version --check-release
       - uses: actions/upload-artifact@v4
         with:
           name: skills

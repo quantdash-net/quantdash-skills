@@ -1,7 +1,7 @@
 {
   "name": "quantdash-skills",
   "author": {"name": "QuantDash"},
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "12 research workflows for market data, ETF analysis, AKShare migration and reporting.",
   "license": "MIT"
 }

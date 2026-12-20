@@ -1,10 +1,34 @@
 import ast
 import json
 import re
+import subprocess
 import sys
 import urllib.request
 import zipfile
 from pathlib import Path
+
+from tools.check_codex_update import number
+
+
+def check_version():
+    versions = [json.loads(Path(folder, "plugin.json").read_text(encoding="utf-8"))["version"]
+                for folder in (".claude-plugin", ".codex-plugin")]
+    if versions[0] != versions[1] or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", versions[0]):
+        raise SystemExit("Use the same X.Y.Z version in both plugin manifests")
+    tags = subprocess.check_output(["git", "tag", "--merged", "HEAD"], text=True).splitlines()
+    releases = [t for t in tags if re.fullmatch(r"v[0-9]+[.][0-9]+[.][0-9]+", t)]
+    if not releases:
+        raise SystemExit("Fetch release tags and history before checking the plugin version")
+    latest = max(releases, key=number)
+    changed = subprocess.check_output([
+        "git", "diff", "--name-only", latest, "--", "skills", "tools/check_codex_update.py",
+    ])
+    if number(versions[0]) < number(latest) or (changed and number(versions[0]) == number(latest)):
+        raise SystemExit(f"Bump both plugin versions beyond {latest} for changed skills")
+
+
+if "--check-version" in sys.argv:
+    check_version()
 
 files = list(Path("skills").glob("*/SKILL.md"))
 assert len(files) == 12
