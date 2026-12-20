@@ -1,13 +1,13 @@
 # QuantDash Skills
 
-<!-- profile-summary: 12 个量化技能，覆盖 A 股涨跌停与冲板与晋级复盘、逐题材名单、盘前筛选和 AKShare 迁移 -->
+<!-- profile-summary: 12 个量化技能，含 A 股收盘笔记、消息溯源、题材梯队、次日观察与 AKShare 迁移 -->
 <!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
 
-**0.1.4 更新** · [market-report](skills/market-report/SKILL.md) 增加 A 股收盘复盘，包括涨跌停全名单、盘中冲板和收盘梯队、逐题材名单、可选分钟线与昨日晋级分析及下一交易日观察。历史板数按证据区分核验、估算和待核。题材需要获授权的检索或证据表。只用 MCP 概览无法还原全名单，整池脚本需授权 SDK 和批量接口权限。第三方目录可能仍是旧版。
+**0.2.0 更新** · [market-report](skills/market-report/SKILL.md) 默认按第五版生成独立 HTML 和 Markdown。含七个宽基指数、行业与量能、盘中及盘后消息原文、题材逐股名单、连板晋级和次日三种情景。手机可查股，桌面可按章节浏览。新闻与题材由宿主联网核实，行情需个人授权的 QuantDash SDK、批量和分钟线权限或同日快照。缺项会标明草稿。历史板数分核验、推算和待核。[制作规范与额度](skills/market-report/references/daily.md) · 第三方目录可能仍是旧版本。
 
-试问「用 market-report 复盘最近一个 A 股交易日。分开列出冲板、封板和昨日断板股，按题材列全每只股票，核对题材来源，比较题材广度和最高板，给出下个交易日的验证条件。无法确认时列出缺口。」
+试问「用 market-report 复盘最近一个 A 股交易日，输出完整收盘笔记。」
 
 **0.1.2 更新** · 盘前筛选默认输出到终端，指定文件时只新建、不覆盖。Markdown 将证券名称按纯文本显示，隐藏含换行或表格分隔符等异常内容的名称。
 
@@ -43,7 +43,7 @@ codex plugin marketplace add https://github.com/quantdash-net/quantdash-skills.g
 codex plugin add quantdash-skills@quantdash
 ```
 
-已安装旧版时先运行 `codex plugin marketplace upgrade quantdash` 刷新市场，再运行 `codex plugin add quantdash-skills@quantdash`，重开会话后核对 market-report 是否包含 scripts/review.py。
+已安装旧版时先运行 `codex plugin marketplace upgrade quantdash` 刷新市场，再运行 `codex plugin add quantdash-skills@quantdash`，重开会话后核对 market-report 是否包含 scripts/daily.py。
 
 重开会话，输入「用 akshare-migration 帮我检查当前项目的迁移范围，只列清单，不改代码」。此技能包不包含行情服务，真实取数需另行配置。
 
@@ -78,7 +78,7 @@ claude plugin install quantdash-mcp@quantdash
 | [行情质量检查](skills/data-quality/SKILL.md) | 核对行情表的缺行、价格异常和复权一致性时使用 |
 | [维护本地数据库](skills/build-stock-database/SKILL.md) | 初始化行情 SQLite 或恢复增量采集任务时使用 |
 | [迁移 AKShare 脚本](skills/akshare-migration/SKILL.md) | 迁移旧版股票行情调用或判断兼容范围时使用 |
-| [生成行情研究日报](skills/market-report/SKILL.md) | 复盘 A 股涨跌停、连板梯队与题材，或生成自选股简报 |
+| [生成行情研究日报](skills/market-report/SKILL.md) | 生成 A 股收盘 HTML、Markdown 和次日观察，或自选股简报 |
 
 运行 python check.py 检查清单和示例。Actions 每周一自动检查结构、SDK 版本、样例语法并重新打包 skills.zip；SDK 更新导致检查失败时，维护者需要按接口文档复核并同步 README。自动化不改研究规则。样本范围按套餐与最近一年可用区间核实。原始盘前脚本来自官方 QuantDash 仓库，许可见 LICENSE。
 

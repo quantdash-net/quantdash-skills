@@ -13,6 +13,19 @@ import time
 
 CN = dt.timezone(dt.timedelta(hours=8))
 INDEX = {"000001.SH": "上证指数", "399001.SZ": "深证成指", "399006.SZ": "创业板指"}
+WIDE = {
+    **INDEX,
+    "000300.SH": "沪深300",
+    "000905.SH": "中证500",
+    "000852.SH": "中证1000",
+    "000688.SH": "科创50",
+}
+INDUSTRY = {
+    f"{i:06}.SH": "上证" + label
+    for i, label in enumerate(
+        "能源 材料 工业 可选 消费 医药 金融 信息 电信 公用".split(), 32
+    )
+}
 SYMBOL = re.compile(r"[0-9]{6}\.(SH|SZ|BJ)")
 D = Decimal
 
@@ -109,7 +122,7 @@ def collect(client, expected=None, minutes=False, broad=False):
     ]
     history, errors, intraday = {}, [], {}
     try:
-        codes = list(INDEX) + up
+        codes = (list(WIDE) + list(INDUSTRY) if broad else list(INDEX)) + up
         for i in range(0, len(codes), 100):
             time.sleep(0.35)
             history.update(
@@ -123,11 +136,12 @@ def collect(client, expected=None, minutes=False, broad=False):
             )
         if minutes:
             start = dt.datetime.fromisoformat(day).replace(hour=9, tzinfo=CN)
-            for i in range(0, len(up), 100):
+            tracked = (list(WIDE) if broad else []) + up
+            for i in range(0, len(tracked), 100):
                 time.sleep(0.35)
                 intraday.update(
                     client.klines.batch(
-                        up[i : i + 100],
+                        tracked[i : i + 100],
                         max_workers=1,
                         period="1m",
                         adjust="none",
@@ -249,7 +263,7 @@ def timing(bars, day, u, last):
     return first, t[i].strftime("%H:%M")
 
 
-def report(data, extra):
+def report(data, extra, *, facts=None):
     day = data["day"]
     dt.date.fromisoformat(day)
     if dt.date.fromisoformat(day).weekday() >= 5:
@@ -458,9 +472,9 @@ def report(data, extra):
                 + ("收盘封住。" if s in levels else "冲板失败，连板中断。")
             )
         lines.append("")
+    cohorts = collections.defaultdict(list)
+    checked = 0
     if data.get("broad"):
-        cohorts = collections.defaultdict(list)
-        checked = 0
         for s, q in rows.items():
             if (
                 s in groups["缺限价"]
@@ -672,6 +686,25 @@ def report(data, extra):
         lines += ["", "### 标签资料", ""]
     for url, i in sources.items():
         lines.append(f"- 〔{i}〕 {url}")
+    if facts is not None:
+        facts.update(
+            rows=rows,
+            meta=meta,
+            cohorts=cohorts,
+            checked=checked,
+            up=up,
+            down=down,
+            broken=broken,
+            levels=levels,
+            attempts=attempts,
+            ranked=ranked,
+            tags=tags,
+            sources=sources,
+            times=times,
+            missing=groups["缺限价"],
+            recovered=events["撬板"],
+            calendar=calendar,
+        )
     return "\n".join(lines)
 
 
@@ -702,7 +735,8 @@ if __name__ == "__main__":
             raise ValueError("日期不匹配")
         output = report(data, extra)
         if args.save_snapshot:
-            with args.save_snapshot.open(
+            with open(
+                args.save_snapshot,
                 "x",
                 encoding="utf8",
                 opener=lambda path, flags: os.open(path, flags, 0o600),
