@@ -1,14 +1,35 @@
 name: Sync skill stores
 on:
+  release:
+    types: [published]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Submit the latest stable release to existing listings (unchecked = preview)"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      published_tag:
+        type: string
+        required: true
+    secrets:
+      SKILLHUB_TOKEN:
+        required: false
+      CLAWHUB_TOKEN:
+        required: false
 permissions:
   contents: read
 concurrency: skill-store-sync
 jobs:
   sync:
-    if: github.repository == 'quantdash-net/quantdash-skills' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'quantdash-net/quantdash-skills' &&
+      (github.ref == 'refs/heads/main' ||
+       (startsWith(github.ref, 'refs/heads/release/') && inputs.published_tag != '') ||
+       (github.event_name == 'release' && !github.event.release.prerelease))
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -27,20 +48,29 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
+          EXPECTED: ${{ inputs.published_tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ -n "$EXPECTED" && "$tag" != "$EXPECTED" ]]; then
+            echo "Not the latest stable release, skipping."
+            exit 0
+          fi
           git merge-base --is-ancestor "$tag" HEAD
           test "$(git show "$tag:.codex-plugin/plugin.json" | jq -r .version)" = "${tag#v}"
-          gh release download "$tag" --dir "$RUNNER_TEMP/assets"
+          gh release download "$tag" --dir "$RUNNER_TEMP/assets" --pattern '*.zip' --pattern SHA256SUMS
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
-      - name: Check public listings and bundles
+      - name: Verify publisher and sync existing listings
+        if: steps.source.outputs.version != ''
         env:
           CHANNEL: ${{ matrix.channel }}
           VERSION: ${{ steps.source.outputs.version }}
-          CONFIGURED: ${{ secrets[matrix.credential] != '' }}
+          PUBLISH_TOKEN: ${{ secrets[matrix.credential] }}
+          SUBMIT: ${{ inputs.published_tag != '' || github.event_name == 'release' || inputs.publish }}
         run: |
           set -euo pipefail
-          echo "$CHANNEL token configured=$CONFIGURED"
-          python3 -m tools.distribute "$CHANNEL" "$VERSION" "$RUNNER_TEMP/assets" | tee -a "$GITHUB_STEP_SUMMARY"
+          flags=()
+          if [[ "$SUBMIT" == true ]]; then flags+=(--publish); fi
+          echo "### $CHANNEL · v$VERSION · submit=$SUBMIT" >> "$GITHUB_STEP_SUMMARY"
+          python3 -m tools.distribute "$CHANNEL" "$VERSION" "$RUNNER_TEMP/assets" "${flags[@]}" | tee -a "$GITHUB_STEP_SUMMARY"

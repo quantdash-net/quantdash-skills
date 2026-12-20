@@ -1,6 +1,6 @@
 # QuantDash Skills
 
-<!-- profile-summary: 12 个量化技能，含 Codex 使用前更新、A 股收盘笔记、消息溯源、题材梯队、次日观察与 AKShare 迁移 -->
+<!-- profile-summary: 12 个量化技能，支持 Codex 使用前更新与双平台发布，含 A 股收盘笔记、题材梯队和 AKShare 迁移 -->
 <!-- 项目功能变更时，同步核对并更新上方的主页简介。 -->
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
@@ -138,6 +138,27 @@ claude plugin install quantdash-mcp@quantdash
 | [生成行情研究日报](skills/market-report/SKILL.md) | 生成 A 股收盘 HTML、Markdown 和次日观察，或自选股简报 |
 
 运行 python check.py 检查清单和示例。Actions 每周一自动检查结构、SDK 版本、样例语法并重新打包 skills.zip；SDK 更新导致检查失败时，维护者需要按接口文档复核并同步 README。自动化不改研究规则。样本范围按套餐与最近一年可用区间核实。原始盘前脚本来自官方 QuantDash 仓库，许可见 LICENSE。
+
+## 腾讯 SkillHub 和 ClawHub 同步
+
+GitHub 正式发布后，[Sync skill stores](https://github.com/quantdash-net/quantdash-skills/actions/workflows/distribute.yml) 将同一版本的 12 个技能分别提交到现有平台条目。仓库自动发布流程在附件校验通过后直接调用同步工作流。通过 GitHub 网页发布的正式 Release 也会触发同步。草稿、预发布、旧版本和普通代码推送均不会向平台提交。只处理最新稳定版，要求标签位于 `main` 历史内、插件清单版本匹配并附有完整的单技能 ZIP 和 SHA256SUMS。
+
+### 维护者首次授权
+
+在[仓库 Actions Secrets](https://github.com/quantdash-net/quantdash-skills/settings/secrets/actions) 分别创建两个 repository secret。只存放对应发布账号的 API Token，勿填入源码、聊天或工作流参数。不要用行情 Key 或 GitHub Token 代替。
+
+| 平台 | Secret 名 | 现有发布账号 | 说明 |
+|---|---|---|---|
+| [腾讯 SkillHub](https://skillhub.cn/tutorials#publish-via-cli) | `SKILLHUB_TOKEN` | `user_4b50b63b` | 个人中心配置社区发布令牌，按平台要求完成认证 |
+| [ClawHub](https://clawhub.ai/settings) | `CLAWHUB_TOKEN` | `quantdash-net` | ClawHub 副本按 [MIT-0 条款](https://github.com/openclaw/clawhub/blob/main/docs/cli.md#skill-publish-path) 发布，后续新增内容也需有相应分发权 |
+
+在 Actions 中从 `main` 运行 Sync skill stores，默认仅预演。已配置的令牌会用于只读核验发布身份，缺少令牌仍可检查公开条目。补发最新稳定版时勾选 `publish`。更新令牌后无需重发 GitHub Release。
+
+### 结果与异常
+
+- 两个渠道独立执行。正式提交前校验附件、账号、原条目归属及版本。仅更新已有的 `quantdash-*` 条目，版本相同或更高时跳过。缺少权限、来源不明或条目不可核验时停止对应提交。商店副本不包含 Codex Git 专用的更新指令，许可文本以 LICENSE.md 保留。
+- 工作流摘要分别显示待同步、提交后待核验或已公开。审核耗时由平台决定。[公开清单](channels.json) 由原有每小时任务独立核验。发布成功表示商店可获取相应版本，已安装用户是否自动下载由客户端决定。
+- 认证失败或限流时暂停该渠道。上传超时、冲突或审核未结束时，先核对发布后台，避免重复提交。确认失败后可对最新稳定版补发。GitHub 版本与渠道结果分别核对，渠道失败不会回滚 GitHub Release。
 
 ## 维护者发布流程
 

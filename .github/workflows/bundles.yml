@@ -13,6 +13,8 @@ jobs:
   release:
     if: github.repository == 'quantdash-net/quantdash-skills' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/'))
     runs-on: ubuntu-24.04
+    outputs:
+      published_tag: ${{ steps.published.outputs.tag }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -52,6 +54,7 @@ jobs:
           (cd dist && sha256sum -c SHA256SUMS)
           git diff --exit-code HEAD
       - name: Publish verified commit and bundles
+        id: published
         if: inputs.publish && steps.plan.outputs.version != ''
         env:
           GH_TOKEN: ${{ github.token }}
@@ -68,3 +71,17 @@ jobs:
           (cd "$RUNNER_TEMP/verify" && sha256sum -c "$GITHUB_WORKSPACE/dist/SHA256SUMS")
           cmp dist/SHA256SUMS "$RUNNER_TEMP/verify/SHA256SUMS"
           echo "[已发布 v$VERSION](https://github.com/$GITHUB_REPOSITORY/releases/tag/v$VERSION)" >> "$GITHUB_STEP_SUMMARY"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+
+  # Releases made with GITHUB_TOKEN do not generate another release workflow run.
+  stores:
+    needs: release
+    if: needs.release.outputs.published_tag != ''
+    permissions:
+      contents: read
+    uses: ./.github/workflows/distribute.yml
+    with:
+      published_tag: ${{ needs.release.outputs.published_tag }}
+    secrets:
+      SKILLHUB_TOKEN: ${{ secrets.SKILLHUB_TOKEN }}
+      CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
