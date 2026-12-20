@@ -18,7 +18,7 @@ FIELDS = "headline overview stance focus_review intraday weekly technical breadt
 STAGES = ["竞价至 10:00", "午间", "14:30 至收盘", "收盘后"]
 NA = "待核"
 # Identify the renderer even in a standalone skill ZIP without a plugin manifest.
-GENERATOR = "market-report v0.2.3"
+GENERATOR = "market-report v0.2.4"
 
 
 def template(day):
