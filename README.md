@@ -9,11 +9,13 @@
 
 **12 个技能均支持使用前刷新** · 通过 Codex 的 QuantDash Git 市场安装并[开启自动更新](#更新与版本检查)后，任一技能都能在任务开始时检查更新。多技能任务共用同一版本。普通推送不触发正式发布，详见[维护者发布流程](#维护者发布流程)。
 
+**0.2.4** · [每日复盘](skills/market-report/SKILL.md) 默认通过 QuantDash REST API 取数。使用 Python 3.10+ 标准库即可生成第五版 HTML 和 Markdown，无需另装行情 SDK。在线仍需个人授权、相应行情权限以及可联网的执行环境。
+
 **0.2.2** · [market-report](skills/market-report/SKILL.md) 的 HTML 和 Markdown 收盘笔记在标题区显示生成器版本 `market-report v0.2.2`，草稿和正式版都可核对。版本号由生成脚本写入，行情口径和复盘规则保持不变。
 
 **0.2.1** · 通过 QuantDash 的 Git 市场安装到 Codex 后，可[开启复盘前自动更新](#更新与版本检查)。首次配置后，`market-report` 在复盘前等待市场刷新，使用更新后的规则和脚本。
 
-**0.2.0 更新** · [market-report](skills/market-report/SKILL.md) 默认按第五版生成独立 HTML 和 Markdown。含七个宽基指数、行业与量能、盘中及盘后消息原文、题材逐股名单、连板晋级和次日三种情景。手机可查股，桌面可按章节浏览。新闻与题材由宿主联网核实，行情需个人授权的 QuantDash SDK、批量和分钟线权限或同日快照。缺项会标明草稿。历史板数分核验、推算和待核。[制作规范与额度](skills/market-report/references/daily.md) · 第三方目录可能仍是旧版本。
+**0.2.0 更新** · [market-report](skills/market-report/SKILL.md) 默认按第五版生成独立 HTML 和 Markdown。含七个宽基指数、行业与量能、盘中及盘后消息原文、题材逐股名单、连板晋级和次日三种情景。手机可查股，桌面可按章节浏览。新闻与题材由宿主联网核实，行情需个人授权、批量和分钟线权限或同日快照。缺项会标明草稿。历史板数分核验、推算和待核。[制作规范与额度](skills/market-report/references/daily.md) · 第三方目录可能仍是旧版本。
 
 试问「用 market-report 复盘最近一个 A 股交易日，输出完整收盘笔记。」
 
@@ -120,7 +122,9 @@ claude plugin install quantdash-mcp@quantdash
 
 ## 手动安装及行情权限
 
-优先使用已配置的 MCP。Python 备用示例只使用已授权且来源可核验的现有 SDK 环境。缺少依赖时先停止，按[官方指南](https://docs.quantdash.net/zh-Hans/sdk/python-quickstart)核对包来源、版本和校验值，安装或升级前需另行获得明确同意。
+**market-report**　安装完整技能目录并让运行脚本的 Python 进程能够安全读取 `QUANTDASH_API_KEY`。例如在 WorkBuddy 中从[腾讯 SkillHub](https://skillhub.cn/skills/user_4b50b63b/quantdash-market-report) 安装或更新 `quantdash-market-report`，核对生成器版本和 `scripts/rest_client.py`。不要把密钥粘贴到对话中。使用 `--live` 默认直连 [REST API](https://docs.quantdash.net/zh-Hans/api-reference/introduction)，在已有官方 SDK 0.1.0 的环境中可选 `--live --source sdk`。已有同日快照时按[制作规范](skills/market-report/references/daily.md) 使用 `--snapshot` 离线生成，避免重复取数。
+
+其他技能优先使用已配置的 MCP。Python 备用示例只使用已授权且来源可核验的现有 SDK 环境。缺少依赖时先停止，按[官方指南](https://docs.quantdash.net/zh-Hans/sdk/python-quickstart)核对包来源、版本和校验值，安装或升级前需另行获得明确同意。
 
 将所需的整个目录复制到宿主的 Skills 目录，例如 Codex 项目的 .agents/skills/。先用单只证券检查。需要已授权的 [本地 MCP](https://github.com/quantdash-net/quantdash-mcp) 或可安全执行 Python 的宿主及用户自己的 [行情 Key](https://quantdash.net/auth/register/?utm_source=github&utm_campaign=skills)。单独上传 Markdown 不赋予联网能力。
 

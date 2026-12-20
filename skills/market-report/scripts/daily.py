@@ -10,7 +10,8 @@ from html import escape
 from pathlib import Path
 from statistics import mean, median
 from urllib.parse import urlsplit
-from review import CN, WIDE, INDUSTRY, clock, number, report, live, clean
+from rest_client import MarketDataError
+from review import add_source_option, CN, WIDE, INDUSTRY, clock, number, report, live, clean
 from layout import CSS, JS
 
 FIELDS = "headline overview stance focus_review intraday weekly technical breadth style industry theme emotion leader catalyst levels sentiment positive neutral defensive".split()
@@ -899,6 +900,7 @@ def main():
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--live", action="store_true")
     modes.add_argument("--snapshot", type=Path)
+    add_source_option(parser)
     parser.add_argument("--date", required=True, type=dt.date.fromisoformat)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--evidence", type=Path)
@@ -923,7 +925,7 @@ def main():
         snap = args.out / (day + "-snapshot.json")
         if snap.exists():
             raise FileExistsError()
-        data = live(day, True, True)
+        data = live(day, True, True, source=args.source)
         save(snap, json.dumps(data, ensure_ascii=False))
     else:
         data = json.loads(args.snapshot.read_text("utf8"))
@@ -942,6 +944,8 @@ def main():
 if __name__ == "__main__":
     try:
         main()
+    except MarketDataError as exc:
+        sys.exit(str(exc))
     except FileExistsError:
         sys.exit("文件已存在，请使用新的输出目录或复用已有快照。")
     except Exception as exc:
@@ -962,6 +966,6 @@ if __name__ == "__main__":
         ):
             sys.exit(str(exc))
         sys.exit(
-            "生成失败，检查 SDK、额度、网络及输入字段。HTTP "
+            "生成失败，检查行情授权、额度、网络及输入字段。HTTP "
             + str(getattr(exc, "status_code", "未知"))
         )

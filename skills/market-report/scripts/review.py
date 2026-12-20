@@ -11,6 +11,8 @@ import re
 import sys
 import time
 
+from rest_client import MarketDataError, rest_client
+
 CN = dt.timezone(dt.timedelta(hours=8))
 INDEX = {"000001.SH": "上证指数", "399001.SZ": "深证成指", "399006.SZ": "创业板指"}
 WIDE = {
@@ -53,14 +55,28 @@ def clean(value):
     )
 
 
-def live(expected, minutes=False, broad=False):
+def add_source_option(parser):
+    parser.add_argument(
+        "--source", choices=("rest", "sdk"), default="rest",
+        help="在线取数默认使用 REST 标准库，sdk 模式要求已有 quantdash==0.1.0。离线快照不联网。",
+    )
+
+
+def live(expected, minutes=False, broad=False, *, source="rest"):
     key = os.environ.get("QUANTDASH_API_KEY", "").strip()
     if not key:
-        raise ValueError("请配置 QUANTDASH_API_KEY")
-    import quantdash
-
+        raise MarketDataError("请在宿主环境配置 QUANTDASH_API_KEY，或使用同日快照。")
+    if source == "rest":
+        with rest_client(key) as client:
+            return collect(client, expected, minutes, broad)
+    if source != "sdk":
+        raise ValueError("未知行情来源")
+    try:
+        import quantdash
+    except ImportError:
+        raise MarketDataError("无法加载 QuantDash SDK。可使用默认 REST 模式。") from None
     if quantdash.__version__ != "0.1.0":
-        raise ValueError("检查 SDK 版本")
+        raise MarketDataError("SDK 模式要求 quantdash==0.1.0，可使用默认 REST 模式。")
     with quantdash.QuantDash(
         api_key=key, base_url="https://api.quantdash.net", timeout=25, max_retries=0
     ) as client:
@@ -713,6 +729,7 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--live", action="store_true")
     mode.add_argument("--snapshot", type=Path)
+    add_source_option(parser)
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--minutes", action="store_true")
     parser.add_argument("--broad", action="store_true")
@@ -727,7 +744,7 @@ if __name__ == "__main__":
         )
         expected = args.date.isoformat() if args.date else None
         data = (
-            live(expected, args.minutes, args.broad)
+            live(expected, args.minutes, args.broad, source=args.source)
             if args.live
             else json.loads(args.snapshot.read_text(encoding="utf8"))
         )
@@ -743,8 +760,10 @@ if __name__ == "__main__":
             ) as f:
                 json.dump(data, f, ensure_ascii=False)
         print(output)
+    except MarketDataError as exc:
+        sys.exit(str(exc))
     except Exception as exc:
         status = getattr(exc, "status_code", None)
         if status in (401, 403, 429):
             sys.exit(f"QuantDash HTTP {status}，停止请求。请检查认证、套餐或限频。")
-        sys.exit("未生成复盘。检查 SDK、Key 环境变量、日期、收盘时间、网络或输入格式。")
+        sys.exit("未生成复盘。检查行情授权、Key 环境变量、日期、收盘时间、网络或输入格式。")

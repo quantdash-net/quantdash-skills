@@ -2,12 +2,14 @@
 
 ## 生成流程
 
-在技能目录执行，路径替换为本次任务的私有目录与真实交易日。Python 3.10 及以上。离线输出只用标准库。在线还需已授权的 quantdash 0.1.0，每次约 90 个请求批次，视股票数和接口拆批情况而定。不得重复在线获取同一交易日。引擎只请求 QuantDash，新闻和题材由宿主通过公开检索或用户提供的资料逐条核对。已获授权时直接执行，不要求用户代填。
+在技能目录执行，路径替换为本次任务的私有目录与真实交易日。Python 3.10 及以上。默认在线和离线模式都只用 Python 标准库。在线通过 REST API 取数，需宿主安全配置 `QUANTDASH_API_KEY` 和对应的数据权限，每次约 90 个请求批次，视股票数和接口拆批情况而定。不得重复在线获取同一交易日。引擎只请求 QuantDash，新闻和题材由宿主通过公开检索或用户提供的资料逐条核对。已获授权时直接执行，不要求用户代填。
 
 ```bash
 python scripts/daily.py --date YYYY-MM-DD --live --draft --out WORK
 python scripts/daily.py --date YYYY-MM-DD --snapshot WORK/YYYY-MM-DD-snapshot.json --evidence WORK/YYYY-MM-DD-editor.json --out REPORT
 ```
+
+默认 `--live` 与 `--live --source rest` 等效。若明确选择兼容模式，在已安装官方 `quantdash==0.1.0` 的环境中把第一步的 `--live` 替换为 `--live --source sdk`。两种来源共用分批、等待与统计逻辑。取数失败时保留可核验的部分，切勿自动切换来源重试。离线模式无需 Key 或 SDK。
 
 已有快照时在第一步把 `--live` 换成 `--snapshot 文件`，第二步继续指定原文件。在线第一步保存原始快照、编辑表和双格式统计草稿。先读草稿了解数据与缺失项，再更新编辑表。严禁对同一输出文件覆盖写入。正式版运行失败时先修正缺项，在新目录离线重跑。仍有硬缺口时带上已有证据和 `--draft` 在新目录重建，并说明原因。旧版 review.py 仅用于基础统计与旧参数兼容。
 
