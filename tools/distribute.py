@@ -34,17 +34,20 @@ def tencent_upload(token, form):
         raise ValueError("Invalid credential")
     url = CHANNELS["tencent"][0] + PATHS["tencent"]
     data, content_type = form
+    start = time.monotonic()
     with tempfile.NamedTemporaryFile() as f:
         f.write(data)
         f.flush()
         result = subprocess.run(
             ["curl", "-q", "--silent", "--max-time", "120", "--http2",
+             "--user-agent", "QuantDash-Skills-Release",
              "--header", "@-", "--header", "Content-Type: " + content_type,
              "--header", "Accept: application/json", "--data-binary", "@" + f.name,
              "--write-out", "%{http_code}", url],
             input=("Authorization: Bearer " + token + "\n").encode(), capture_output=True,
             env={k: v for k, v in os.environ.items() if k != "PUBLISH_TOKEN"},
         )
+    print(f"腾讯上传 {len(data)} bytes，耗时 {time.monotonic() - start:.1f}s", flush=True)
     if result.returncode:
         raise OSError("Upload transport failed")
     status, body = int(result.stdout[-3:]), result.stdout[:-3]
@@ -277,7 +280,7 @@ def run(channel, version, directory, token=None, publish=False, skill=None):
             operation = "上传" if exc.url.endswith(PATHS[channel]) else "查询"
             state = f"{operation} HTTP {exc.code} {error_hint(exc)}"
             failed = True
-            if exc.code in (401, 403, 429):
+            if exc.code in (401, 403, 429) or (operation == "上传" and exc.code >= 500):
                 print(f"{channel} {key} {state}，暂停本渠道")
                 break
         except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
