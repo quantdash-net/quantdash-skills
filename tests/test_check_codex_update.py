@@ -78,6 +78,38 @@ class Refresh(unittest.TestCase):
                 self.assertEqual(json.loads(output.getvalue()), dict(previous=item["version"], version="0.2.1",
                                                                      market_report=str(self.skill)))
 
+    def test_all_skills_select_their_own_updated_entry(self):
+        entries = list((Path(c.__file__).resolve().parents[1] / "skills").glob("*/SKILL.md"))
+        self.assertEqual(len(entries), 12)
+        for source in entries:
+            name = source.parent.name
+            with self.subTest(skill=name):
+                instructions = source.read_text(encoding="utf-8")
+                self.assertEqual(instructions.count("--refresh --skill "), 1)
+                self.assertIn(f"check_codex_update.py\" --refresh --skill {name}`", instructions)
+                self.assertIn("`skill_path`", instructions)
+                entry = self.cache / "skills" / name / "SKILL.md"
+                entry.parent.mkdir(parents=True, exist_ok=True)
+                entry.touch()
+                out = io.StringIO()
+                with patch.object(c, "codex", side_effect=[dict(installed=[self.before]), self.ok,
+                                                          dict(installed=[self.after])]), redirect_stdout(out):
+                    self.assertEqual(c.refresh(self.home, skill=name), 0)
+                self.assertEqual(json.loads(out.getvalue()), dict(previous="0.2.0", version="0.2.1",
+                                                                  skill=name, skill_path=str(entry)))
+
+    def test_unknown_skill_never_refreshes(self):
+        for name in ("", "../market-report", "/tmp", "not-a-skill", "stock-quotes/.."):
+            with patch.object(c, "codex") as cli, self.assertRaises(ValueError):
+                c.refresh(self.home, skill=name)
+            cli.assert_not_called()
+
+    def test_missing_skill_does_not_fall_back_to_market_report(self):
+        with patch.object(c, "codex", side_effect=[dict(installed=[self.before]), self.ok,
+                                                  dict(installed=[self.after])]):
+            with self.assertRaises(ValueError):
+                c.refresh(self.home, skill="stock-quotes")
+
     def test_no_success_on_error_or_stale_cache(self):
         for result in (dict(self.ok, errors=["offline"]), subprocess.TimeoutExpired("codex", 20),
                        dict(self.ok, selectedMarketplaces=[]), self.ok):

@@ -5,6 +5,10 @@ description: Screen and rank A-share premarket candidate pools with the QuantDas
 
 # Screen Premarket Stocks
 
+**Codex 使用前检查**　仅限官方 Git 市场插件 `quantdash-skills@quantdash` 且允许联网及更新插件的任务。其他安装、离线、只读或指定旧版时跳过。在插件目录外用 Python 3.11+ 执行 `python3 -I "<本技能目录>/../../tools/check_codex_update.py" --refresh --skill screen-premarket-stocks`，替换为绝对路径。仅当用户已开启 `auto_update` 时刷新。不要更改配置、提权或重装。
+
+同一任务只检查一次。成功时读取 JSON 中 `skill_path` 指向的入口，路径改变时按新版继续。后续技能、规范和脚本都从同一版本目录读取。退出码 3 表示跳过。刷新失败时说明未确认最新版，沿用可读的本地副本。目录已失效时请用户新开会话。
+
 Build a reproducible research shortlist from documented QuantDash `quotes` and
 `klines` endpoints. Treat the result as a candidate pool, not a buy list or
 return prediction.

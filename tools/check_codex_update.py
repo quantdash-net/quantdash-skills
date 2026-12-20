@@ -54,10 +54,16 @@ def active_plugin(home):
     return item
 
 
-def refresh(home, quiet=False):
+def refresh(home, quiet=False, skill=None):
     # Only an explicit user-level opt-in can enable a write. The CLI list
     # omits ref, so it cannot by itself distinguish a pinned marketplace.
     import tomllib
+
+    # Validate before the upgrade can replace the directory containing this script.
+    name = "market-report" if skill is None else skill
+    skills = Path(__file__).resolve().parents[1] / "skills"
+    if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", name) or not (skills / name / "SKILL.md").is_file():
+        raise ValueError("Unknown skill")
 
     with (home / "config.toml").open("rb") as f:
         market = tomllib.load(f).get("marketplaces", {}).get("quantdash", {})
@@ -82,12 +88,17 @@ def refresh(home, quiet=False):
         manifest = json.loads((root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))
         if manifest["name"] != "quantdash-skills" or manifest["version"] != version:
             raise ValueError("Marketplace and cache disagree")
-    skill = cache / "skills/market-report/SKILL.md"
-    if not skill.is_file():
-        raise FileNotFoundError(skill)
+    entry = cache / "skills" / name / "SKILL.md"
+    if not entry.is_file() or not entry.resolve().is_relative_to(cache.resolve()):
+        raise ValueError("Requested skill missing from installed plugin")
     if not quiet:
-        print(json.dumps({"previous": before["version"], "version": version,
-                          "market_report": str(skill)}, ensure_ascii=False))
+        data = {"previous": before["version"], "version": version}
+        if skill is None:
+            # Preserve the 0.2.1/0.2.2 invocation and output contract.
+            data["market_report"] = str(entry)
+        else:
+            data.update(skill=name, skill_path=str(entry))
+        print(json.dumps(data, ensure_ascii=False))
     return 0
 
 
@@ -112,13 +123,16 @@ def main():
     cli = argparse.ArgumentParser()
     cli.add_argument("--quiet", action="store_true")
     cli.add_argument("--refresh", action="store_true", help="等待 Codex 刷新已开启自动更新的官方 Git 市场")
+    cli.add_argument("--skill", help="与 --refresh 一起使用，返回指定技能的 SKILL.md 路径")
     args = cli.parse_args()
+    if args.skill is not None and not args.refresh:
+        cli.error("--skill 需要 --refresh")
     try:
         if args.refresh:
             if sys.version_info < (3, 11):
                 cli.error("--refresh 需要 Python 3.11 或以上版本")
             home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex").resolve()
-            return refresh(home, args.quiet)
+            return refresh(home, args.quiet, args.skill)
         return check(args.quiet)
     except (OSError, ValueError, LookupError, TypeError, AttributeError, subprocess.SubprocessError):
         if not args.quiet:
