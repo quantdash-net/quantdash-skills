@@ -4,9 +4,8 @@ import hashlib
 import json
 from pathlib import Path
 import tempfile
-import subprocess
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from urllib.error import HTTPError
 from zipfile import ZipFile
 
@@ -44,11 +43,18 @@ class Distribution(unittest.TestCase):
         for channel in d.CHANNELS:
             for visible in ("0.2.2", "0.2.3"):
                 replies = [listing(), {"skillId": "123"}, listing(visible)]
-                with patch.object(d, "request", side_effect=replies) as call:
+                if channel == "tencent":
+                    replies.pop(1)
+                with patch.object(d, "request", side_effect=replies) as call, patch.object(
+                        d, "tencent_upload", return_value={"skillId": "123"}) as upload:
                     _, state = d.sync_one(channel, "market-report", "0.2.3", self.files, "test")
                     self.assertEqual(state == "已公开", visible == "0.2.3")
-                    dest, path, token, (body, content_type) = call.call_args_list[1].args
-                    self.assertEqual((dest, path, token), (channel, d.PATHS[channel], "test"))
+                    if channel == "tencent":
+                        token, (body, content_type), key, version = upload.call_args.args
+                        self.assertEqual((token, key, version), ("test", "market-report", "0.2.3"))
+                    else:
+                        dest, path, token, (body, content_type) = call.call_args_list[1].args
+                        self.assertEqual((dest, path, token), (channel, d.PATHS[channel], "test"))
                     message = BytesParser(policy=default).parsebytes(
                         f"Content-Type: {content_type}\r\n\r\n".encode() + body)
                     payload, *files = list(message.iter_parts())
@@ -70,9 +76,10 @@ class Distribution(unittest.TestCase):
 
     def test_tencent_receipt_guards_against_duplicate_upload(self):
         for recorded, review, allowed in [("0.2.2", "approved", True), ("0.2.2", "pending", False),
+                                          ("0.2.2", "unknown", False),
                                           ("0.2.3", "pending", False), ("0.2.4", "approved", False),
                                           ("", "unknown", False)]:
-            records = {"quantdash-market-report": dict(version=recorded, reviewStatus=review)}
+            records = {"quantdash-market-report": dict(version=recorded, reviewStatus=review, status="listed")}
             result, _ = d.publisher_status("tencent", "market-report", "0.2.3", "test", records)
             self.assertEqual(result, allowed)
 
@@ -91,18 +98,29 @@ class Distribution(unittest.TestCase):
                     with self.assertRaises(HTTPError):
                         d.publisher_status("clawhub", "stock-quotes", "0.2.3", "test", {})
 
-    def test_tencent_upload_no_redirect_or_secret_in_arguments(self):
-        for status in (307, 400, 522):
-            with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess(
-                    [], 0, stdout=b"{}" + str(status).encode())) as send:
-                with self.assertRaises(HTTPError):
-                    d.tencent_upload("private-test", (b"data", "multipart/form-data"))
-                self.assertEqual(send.call_count, 1)
-                args = send.call_args.args[0]
-                self.assertNotIn("private-test", str(args))
-                self.assertNotIn("--location", args)
-                self.assertTrue(args[-1].startswith("https://api.skillhub.cn/"))
-                self.assertEqual(send.call_args.kwargs["input"], b"Authorization: Bearer private-test\n")
+    def test_tencent_rechecks_receipt_on_upload_connection(self):
+        for status in (200, 307, 400, 522, None):
+            item = dict(slug="quantdash-market-report", status="listed", reviewStatus="approved",
+                        version="0.2.2" if status else "0.2.3")
+            dashboard = Mock(status=200)
+            dashboard.read.return_value = json.dumps({"skills": [item]}).encode()
+            receipt = Mock(status=status)
+            receipt.read.return_value = b'{"skillId":"ok"}'
+            with patch.object(d.http.client, "HTTPSConnection") as connect:
+                conn = connect.return_value
+                conn.getresponse.side_effect = [dashboard, receipt]
+                args = ("test", (b"data", "multipart/form-data"), "market-report", "0.2.3")
+                if status == 200:
+                    self.assertEqual(d.tencent_upload(*args), {"skillId": "ok"})
+                else:
+                    with self.assertRaises(HTTPError if status else ValueError):
+                        d.tencent_upload(*args)
+                connect.assert_called_once_with("api.skillhub.cn", timeout=120)
+                expected = [("GET", d.DASHBOARD)]
+                if status:
+                    expected.append(("POST", d.PATHS["tencent"]))
+                self.assertEqual([c.args for c in conn.request.call_args_list], expected)
+                conn.close.assert_called_once()
 
     def test_post_timeout_never_retries(self):
         with patch("urllib.request.build_opener") as opener:

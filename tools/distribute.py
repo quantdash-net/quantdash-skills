@@ -1,16 +1,16 @@
 """Preview or submit verified GitHub release assets to existing QuantDash listings."""
 import argparse
 import hashlib
+import http.client
 import io
 import json
 import os
 from pathlib import Path
 import re
-import subprocess
 import sys
-import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from zipfile import ZipFile
@@ -28,32 +28,37 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def tencent_upload(token, form):
-    """Use curl's negotiated HTTP/2 transport, once, only to the official publisher."""
+DASHBOARD = "/api/v1/dashboard/skills?page=1&pageSize=50"
+
+
+def tencent_upload(token, form, key, version):
+    """Check for a fresh receipt on the same HTTPS connection before a single POST."""
     if not token or any(c.isspace() for c in token):
         raise ValueError("Invalid credential")
-    url = CHANNELS["tencent"][0] + PATHS["tencent"]
-    data, content_type = form
-    start = time.monotonic()
-    with tempfile.NamedTemporaryFile() as f:
-        f.write(data)
-        f.flush()
-        result = subprocess.run(
-            ["curl", "-q", "--silent", "--max-time", "120", "--http2",
-             "--user-agent", "QuantDash-Skills-Release",
-             "--header", "@-", "--header", "Content-Type: " + content_type,
-             "--header", "Accept: application/json", "--data-binary", "@" + f.name,
-             "--write-out", "%{http_code}", url],
-            input=("Authorization: Bearer " + token + "\n").encode(), capture_output=True,
-            env={k: v for k, v in os.environ.items() if k != "PUBLISH_TOKEN"},
-        )
-    print(f"腾讯上传 {len(data)} bytes，耗时 {time.monotonic() - start:.1f}s", flush=True)
-    if result.returncode:
-        raise OSError("Upload transport failed")
-    status, body = int(result.stdout[-3:]), result.stdout[:-3]
-    if not 200 <= status < 300:
-        raise urllib.error.HTTPError(url, status, "Upload failed", {}, io.BytesIO(body))
-    return json.loads(body)
+    base = CHANNELS["tencent"][0]
+    conn = http.client.HTTPSConnection(urllib.parse.urlsplit(base).netloc, timeout=120)
+    headers = {"Authorization": "Bearer " + token, "User-Agent": "QuantDash-Skills-Release",
+               "Accept": "application/json"}
+
+    def exchange(method, path, data=None):
+        conn.request(method, path, body=data, headers=headers)
+        response = conn.getresponse()
+        body = response.read()
+        if not 200 <= response.status < 300:
+            raise urllib.error.HTTPError(base + path, response.status, "Request failed",
+                                         {}, io.BytesIO(body))
+        return json.loads(body)
+
+    try:
+        records = dashboard_records(exchange("GET", DASHBOARD))
+        allowed, receipt = publisher_status("tencent", key, version, token, records)
+        if not allowed:
+            print(f"腾讯{receipt}，取消上传", flush=True)
+            raise ValueError("Publisher status changed")
+        data, headers["Content-Type"] = form
+        return exchange("POST", PATHS["tencent"], data)
+    finally:
+        conn.close()
 
 
 def request(channel, path, token=None, form=None):
@@ -61,8 +66,6 @@ def request(channel, path, token=None, form=None):
     if token:
         headers["Authorization"] = "Bearer " + token
     data = None
-    if form and channel == "tencent" and path == PATHS[channel]:
-        return tencent_upload(token, form)
     if form:
         data, headers["Content-Type"] = form
     req = urllib.request.Request(CHANNELS[channel][0] + path, data=data, headers=headers)
@@ -178,7 +181,10 @@ def sync_one(channel, key, version, files, token):
     form = multipart(payload, files)
     if not token:
         return current, "待同步"
-    result = request(channel, PATHS[channel], token, form)
+    if channel == "tencent":
+        result = tencent_upload(token, form, key, version)
+    else:
+        result = request(channel, PATHS[channel], token, form)
     if result.get("success") is False or result.get("ok") is False or not result.get("skillId"):
         raise ValueError("Unconfirmed submission")
     if result.get("status") in ("rejected", "blocked", "failed"):
@@ -196,8 +202,7 @@ def safe_status(value):
     return value if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,36}", value) else "unknown"
 
 
-def dashboard(token):
-    data = request("tencent", "/api/v1/dashboard/skills?page=1&pageSize=50", token)
+def dashboard_records(data):
     return {item["slug"]: item for item in data["skills"] if isinstance(item, dict) and "slug" in item}
 
 
@@ -212,7 +217,7 @@ def publisher_status(channel, key, version, token, records):
         older = tuple(map(int, recorded.split("."))) < tuple(map(int, version.split(".")))
         review = safe_status(item.get("reviewStatus"))
         state = safe_status(item.get("status"))
-        return older and review.lower() not in ("pending", "reviewing", "in_review"), f"后台 {recorded} {state}/{review}"
+        return older and state == "listed" and review == "approved", f"后台 {recorded} {state}/{review}"
     path = f"/api/v1/skills/{slug}/versions/{version}/publication?ownerHandle={OWNERS[channel]}"
     try:
         publication = request(channel, path, token)["publication"]
@@ -263,7 +268,7 @@ def run(channel, version, directory, token=None, publish=False, skill=None):
     else:
         print(f"{channel} 未配置发布令牌，仅核对公开版本。")
     failed = False
-    records = dashboard(token) if token and channel == "tencent" else {}
+    records = dashboard_records(request(channel, DASHBOARD, token)) if token and channel == "tencent" else {}
     for key, files in bundles.items():
         if skill and key != skill:
             continue
@@ -283,7 +288,7 @@ def run(channel, version, directory, token=None, publish=False, skill=None):
             if exc.code in (401, 403, 429) or (operation == "上传" and exc.code >= 500):
                 print(f"{channel} {key} {state}，暂停本渠道")
                 break
-        except (OSError, ValueError, TypeError, KeyError, AttributeError) as exc:
+        except (OSError, http.client.HTTPException, ValueError, TypeError, KeyError, AttributeError) as exc:
             state = f"无法核验或提交（{type(exc).__name__}）"
             failed = True
         print(f"- {channel} {key} {current} → {version} {state}", flush=True)
