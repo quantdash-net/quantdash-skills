@@ -179,6 +179,19 @@ class Distribution(unittest.TestCase):
                     d.tencent_upload("test", (), "market-report", "0.2.3")
                 self.assertEqual(call.call_count, count)
 
+    def test_only_exhausted_tencent_upload_522_requests_a_new_runner(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "SHA256SUMS").write_text("")
+            replies = [{"handle": d.OWNERS["tencent"]}, {"skills": [
+                dict(slug="quantdash-market-report", version="0.2.0", status="listed", reviewStatus="approved")]}]
+            for url, code, expected in [(d.DASHBOARD, 522, 1), (d.PATHS["tencent"], 522, 75),
+                                        (d.PATHS["tencent"], 429, 1), (d.PATHS["tencent"], 400, 1)]:
+                error = HTTPError(url, code, "", {}, None)
+                with patch.object(d, "request", side_effect=replies), patch.object(d, "bundle"), patch.object(
+                        d, "sync_one", side_effect=error), patch.object(d.time, "sleep"):
+                    self.assertEqual(d.run("tencent", "0.2.3", root, "test", True, "market-report"), expected)
+
     def test_post_timeout_never_retries(self):
         with patch("urllib.request.build_opener") as opener:
             send = opener.return_value.open

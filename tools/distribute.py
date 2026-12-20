@@ -343,6 +343,9 @@ def run(channel, version, directory, token=None, publish=False, skill=None):
         except urllib.error.HTTPError as exc:
             operation = "上传" if exc.url.endswith(PATHS[channel]) else "查询"
             state = f"{operation} HTTP {exc.code} {error_hint(exc)}"
+            if channel == "tencent" and publish and operation == "上传" and exc.code == 522 and not failed:
+                print(f"{channel} {key} {state}，本轮暂停，待复核后续传")
+                return 75  # EX_TEMPFAIL: the workflow may resume this tag once on a fresh runner.
             failed = True
             if exc.code in (401, 403, 429) or (operation == "上传" and exc.code >= 500):
                 print(f"{channel} {key} {state}，暂停本渠道")

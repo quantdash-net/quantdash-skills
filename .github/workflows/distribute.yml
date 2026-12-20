@@ -47,7 +47,9 @@ jobs:
             credential: SKILLHUB_TOKEN
           - channel: clawhub
             credential: CLAWHUB_TOKEN
-    steps:
+    outputs:
+      retry_tag: ${{ steps.submit.outputs.retry_tag }}
+    steps: &store_steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -58,9 +60,14 @@ jobs:
         id: source
         env:
           GH_TOKEN: ${{ github.token }}
-          EXPECTED: ${{ inputs.published_tag || github.event.release.tag_name }}
+          EXPECTED: ${{ env.RECOVERY_TAG || inputs.published_tag || github.event.release.tag_name }}
+          RECOVERY: ${{ github.job == 'recover_tencent' }}
         run: |
           set -euo pipefail
+          if [[ "$RECOVERY" == true ]]; then
+            [[ -n "$EXPECTED" ]]
+            sleep 60
+          fi
           tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
           if [[ -n "$EXPECTED" && "$tag" != "$EXPECTED" ]]; then
@@ -72,6 +79,7 @@ jobs:
           gh release download "$tag" --dir "$RUNNER_TEMP/assets" --pattern '*.zip' --pattern SHA256SUMS
           echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
       - name: Verify publisher and sync existing listings
+        id: submit
         if: steps.source.outputs.version != ''
         env:
           CHANNEL: ${{ matrix.channel }}
@@ -85,4 +93,25 @@ jobs:
           if [[ -n "$SKILL" ]]; then flags+=(--skill "$SKILL"); fi
           if [[ "$SUBMIT" == true ]]; then flags+=(--publish); fi
           echo "### $CHANNEL · v$VERSION · submit=$SUBMIT" >> "$GITHUB_STEP_SUMMARY"
-          python3 -m tools.distribute "$CHANNEL" "$VERSION" "$RUNNER_TEMP/assets" "${flags[@]}" | tee -a "$GITHUB_STEP_SUMMARY"
+          status=0
+          python3 -m tools.distribute "$CHANNEL" "$VERSION" "$RUNNER_TEMP/assets" "${flags[@]}" | tee -a "$GITHUB_STEP_SUMMARY" || status=$?
+          if [[ "$status" == 75 && "$CHANNEL" == tencent && "$SUBMIT" == true && "$GITHUB_JOB" == sync ]]; then
+            echo "retry_tag=v$VERSION" >> "$GITHUB_OUTPUT"
+            echo "腾讯上传连续超时，稍后仅续传该版本尚未收到的条目。" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "$status"
+
+  recover_tencent:
+    needs: sync
+    env:
+      RECOVERY_TAG: ${{ needs.sync.outputs.retry_tag }}
+    if: ${{ !cancelled() && needs.sync.outputs.retry_tag != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      matrix:
+        include:
+          - channel: tencent
+            credential: SKILLHUB_TOKEN
+    steps: *store_steps
