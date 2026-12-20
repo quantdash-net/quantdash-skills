@@ -36,7 +36,7 @@ def request(channel, path, token=None, form=None):
     # Retry transient reads only. The server may have accepted a timed-out POST.
     for attempt in range(3):
         try:
-            with urllib.request.build_opener(NoRedirect()).open(req, timeout=24) as response:
+            with urllib.request.build_opener(NoRedirect()).open(req, timeout=120 if form else 24) as response:
                 return json.load(response)
         except OSError as exc:
             if form or attempt == 2 or isinstance(exc, urllib.error.HTTPError) and exc.code < 500:
@@ -58,7 +58,7 @@ def multipart(payload, files):
 
     add("payload", json.dumps(payload, ensure_ascii=False).encode(), "application/json")
     for name, content in files.items():
-        mime = "text/x-python" if name.endswith(".py") else "text/plain"
+        mime = "text/markdown" if name.endswith(".md") else "application/octet-stream"
         add("files", content, mime, name)
     body.extend(f"--{boundary}--\r\n".encode())
     return bytes(body), f"multipart/form-data; boundary={boundary}"
@@ -144,7 +144,40 @@ def sync_one(channel, key, version, files, token):
     return current, "已提交，待公开核验"
 
 
-def run(channel, version, directory, token=None, publish=False):
+def safe_status(value):
+    return value if isinstance(value, str) and re.fullmatch(r"[a-zA-Z0-9_-]{1,36}", value) else "unknown"
+
+
+def dashboard(token):
+    data = request("tencent", "/api/v1/dashboard/skills?page=1&pageSize=50", token)
+    return {item["slug"]: item for item in data["skills"] if isinstance(item, dict) and "slug" in item}
+
+
+def publisher_status(channel, key, version, token, records):
+    """Only allow a POST if there is no known submission of this version."""
+    slug = "quantdash-" + key
+    if channel == "tencent":
+        item = records.get(slug, {})
+        recorded = str(item.get("version", ""))
+        if not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", recorded):
+            return False, "后台无法确认版本"
+        older = tuple(map(int, recorded.split("."))) < tuple(map(int, version.split(".")))
+        review = safe_status(item.get("reviewStatus"))
+        state = safe_status(item.get("status"))
+        return older and review.lower() not in ("pending", "reviewing", "in_review"), f"后台 {recorded} {state}/{review}"
+    path = f"/api/v1/skills/{slug}/versions/{version}/publication?ownerHandle={OWNERS[channel]}"
+    try:
+        publication = request(channel, path, token)["publication"]
+    except urllib.error.HTTPError as exc:
+        if exc.code == 404:
+            return True, "后台未见目标版本"
+        raise
+    if publication.get("version") != version:
+        raise ValueError("Wrong publication version")
+    return False, f"后台 {version} {safe_status(publication.get('stage'))}"
+
+
+def run(channel, version, directory, token=None, publish=False, skill=None):
     if publish and not token:
         raise ValueError("Missing publishing credential")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version):
@@ -161,12 +194,22 @@ def run(channel, version, directory, token=None, publish=False):
     else:
         print(f"{channel} 未配置发布令牌，仅核对公开版本。")
     failed = False
+    records = dashboard(token) if token and channel == "tencent" else {}
     for key, files in bundles.items():
+        if skill and key != skill:
+            continue
         current = "?"
         try:
-            current, state = sync_one(channel, key, version, files, token if publish else None)
+            allowed, receipt = publisher_status(channel, key, version, token, records) if token else (False, "")
+            print(f"- {channel} {key} {receipt}", flush=True)
+            current, state = sync_one(channel, key, version, files, token if publish and allowed else None)
+            if token and not allowed and state == "待同步":
+                state = "未提交，等待公开或核查后台"
+                if publish and ("无法确认" in receipt or receipt.endswith(("blocked", "failed", "rejected"))):
+                    failed = True
         except urllib.error.HTTPError as exc:
-            state = f"HTTP {exc.code}，请检查平台状态"
+            operation = "上传" if exc.url.endswith(PATHS[channel]) else "查询"
+            state = f"{operation} HTTP {exc.code}，请检查平台状态"
             failed = True
             if exc.code in (401, 403, 429):
                 print(f"{channel} {key} {state}，暂停本渠道")
@@ -185,12 +228,14 @@ if __name__ == "__main__":
     cli.add_argument("version")
     cli.add_argument("directory", type=Path)
     cli.add_argument("--publish", action="store_true")
+    cli.add_argument("--skill", choices=TASKS)
     args = cli.parse_args()
     token = os.environ.get("PUBLISH_TOKEN")
     if args.publish and not token:
         sys.exit("缺少渠道发布令牌，未提交。")
     try:
-        sys.exit(run(args.channel, args.version, args.directory, token, args.publish))
+        sys.exit(run(args.channel, args.version, args.directory, token, args.publish, args.skill))
     except Exception as exc:
         # Do not expose API responses, request headers or user data in public logs.
-        sys.exit(f"{args.channel} 预检失败，请检查附件和发布账号（{type(exc).__name__}）")
+        status = f"HTTP {exc.code}" if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+        sys.exit(f"{args.channel} 预检失败，请检查附件和发布账号（{status}）")
