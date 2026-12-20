@@ -40,7 +40,7 @@ def clean(value):
     )
 
 
-def live(expected):
+def live(expected, minutes=False, broad=False):
     key = os.environ.get("QUANTDASH_API_KEY", "").strip()
     if not key:
         raise ValueError("请配置 QUANTDASH_API_KEY")
@@ -51,7 +51,7 @@ def live(expected):
     with quantdash.QuantDash(
         api_key=key, base_url="https://api.quantdash.net", timeout=25, max_retries=0
     ) as client:
-        return collect(client, expected)
+        return collect(client, expected, minutes, broad)
 
 
 def unique(rows):
@@ -76,7 +76,7 @@ def limits(ext):
     return (up, down) if up and down and up > down > 0 else (None, None)
 
 
-def collect(client, expected=None):
+def collect(client, expected=None, minutes=False, broad=False):
     quotes = client.quotes.get(universes="CN_Stock")
     day = max(
         clock(q["timestamp"]).date() for q in quotes if q.get("timestamp")
@@ -104,12 +104,13 @@ def collect(client, expected=None):
         s
         for s, r in unique(stocks).items()
         if s in prices
-        and limits(prices[s].get("ext") or {})[0] == number(r["last_price"])
+        and (u := limits(prices[s].get("ext") or {})[0])
+        and u in (number(r["last_price"]), number(r.get("high")))
     ]
-    history, errors = {}, []
+    history, errors, intraday = {}, [], {}
     try:
         codes = list(INDEX) + up
-        for i in range(0, min(500, len(codes)), 100):
+        for i in range(0, len(codes), 100):
             time.sleep(0.35)
             history.update(
                 client.klines.batch(
@@ -120,6 +121,36 @@ def collect(client, expected=None):
                     count=31,
                 )
             )
+        if minutes:
+            start = dt.datetime.fromisoformat(day).replace(hour=9, tzinfo=CN)
+            for i in range(0, len(up), 100):
+                time.sleep(0.35)
+                intraday.update(
+                    client.klines.batch(
+                        up[i : i + 100],
+                        max_workers=1,
+                        period="1m",
+                        adjust="none",
+                        count=300,
+                        start_time=int(start.timestamp() * 1000),
+                        end_time=int(
+                            (start + dt.timedelta(hours=7)).timestamp() * 1000
+                        ),
+                    )
+                )
+        if broad:
+            others = sorted(set(valid) - set(codes))
+            for i in range(0, len(others), 100):
+                time.sleep(0.65)
+                history.update(
+                    client.klines.batch(
+                        others[i : i + 100],
+                        max_workers=1,
+                        period="1d",
+                        adjust="none",
+                        count=8,
+                    )
+                )
     except Exception as exc:
         status = getattr(exc, "status_code", None)
         errors.append(
@@ -130,6 +161,8 @@ def collect(client, expected=None):
         quotes=quotes,
         instruments=meta,
         history=history,
+        minutes=intraday,
+        broad=broad,
         errors=errors,
         asof=dt.datetime.now(CN).isoformat(timespec="seconds"),
     )
@@ -189,6 +222,31 @@ def streak(symbol, row, ext, calendar, hist, archive):
             return n, "估算" if inferred else "核验"
         n += 1
     return n, "至少·估算" if inferred else "至少"
+
+
+def timing(bars, day, u, last):
+    t = [clock(v) for v in bars.get("timestamp", [])]
+    h = list(map(number, bars.get("high", [])))
+    c = list(map(number, bars.get("close", [])))
+    start = dt.datetime.fromisoformat(day).replace(hour=9, minute=30, tzinfo=CN)
+    expected = [
+        start + dt.timedelta(minutes=i) for i in [*range(121), *range(211, 331)]
+    ]
+    if (
+        t not in (expected, expected[1:])
+        or not len(t) == len(h) == len(c)
+        or c[-1] != last
+        or any(not a or not b or not 0 < b <= a <= u for a, b in zip(h, c))
+        or u not in h
+    ):
+        return "待核", "待核"
+    first = t[h.index(u)].strftime("%H:%M")
+    if last != u:
+        return first, "未封"
+    i = len(t) - 1
+    while i and c[i - 1] == u:
+        i -= 1
+    return first, t[i].strftime("%H:%M")
 
 
 def report(data, extra):
@@ -338,6 +396,108 @@ def report(data, extra):
         ]
     lines += ["", "## 题材与梯队", "", tier + flag, ""]
     ranked = sorted(themes, key=lambda k: (-themes[k]["涨停"], -themes[k]["高度"], k))
+    attempts = dict(levels)
+    for s in broken:
+        attempts[s] = streak(
+            s,
+            rows[s],
+            meta[s]["ext"],
+            calendar,
+            history.get(s, {}),
+            extra.get("upper", {}),
+        )
+
+    def tier_of(s):
+        n, kind = attempts[s]
+        return None if kind.startswith("至少") else n
+
+    def names(seq):
+        return "、".join(name(s) for s in sorted(seq)) or "—"
+
+    times = {
+        s: timing(
+            data.get("minutes", {}).get(s, {}),
+            day,
+            limits(meta[s]["ext"])[0],
+            number(rows[s]["last_price"]),
+        )
+        for s in attempts
+    }
+    peak_attempt = max((tier_of(s) or 0 for s in attempts), default=0)
+    if attempts:
+        if peak_attempt:
+            lines[2] += (
+                f" 盘中最高可识别冲 {peak_attempt} 板（含历史推算时以逐股口径为准）。"
+            )
+        lines += [
+            "### 盘中冲板与收盘封板",
+            "",
+            "按前一日连续收盘涨停数加一计算冲板高度。历史含推算，缺失单列。空档也列出，触板未封不计入连板。",
+            "",
+            "| 目标 | 触板 | 收盘封住 | 触板未封 |",
+            "|---|---:|---|---|",
+        ]
+        for n in [*range(peak_attempt, 0, -1), None]:
+            hit = [s for s in attempts if tier_of(s) == n]
+            if not n and not hit:
+                continue
+            label = f"{n - 1} 进 {n}" if n and n > 1 else ("首板" if n else "待核")
+            lines.append(
+                f"| {label} | {len(hit)} | {names(s for s in hit if s in levels)} | {names(s for s in hit if s in broken)} |"
+            )
+        lines.append("")
+        for s in sorted(attempts, key=lambda s: -(tier_of(s) or 0)):
+            n = tier_of(s)
+            if not n or n < 3:
+                continue
+            path = " → ".join(
+                f"{d[5:]} 收 {history[s][d]}" for d in reversed(calendar[: n + 1])
+            )
+            lines.append(
+                f"- {name(s)} · 冲 {n} 板（{attempts[s][1]}） · {path}。当日最高 {rows[s].get('high') or '待核'}，"
+                + ("收盘封住。" if s in levels else "冲板失败，连板中断。")
+            )
+        lines.append("")
+    if data.get("broad"):
+        cohorts = collections.defaultdict(list)
+        checked = 0
+        for s, q in rows.items():
+            if (
+                s in groups["缺限价"]
+                or len(calendar) < 3
+                or history.get(s, {}).get(calendar[1]) != number(q["prev_close"])
+            ):
+                continue
+            n, kind = streak(
+                s,
+                q,
+                meta[s]["ext"],
+                calendar,
+                history.get(s, {}),
+                extra.get("upper", {}),
+            )
+            if not n or kind.startswith("至少"):
+                continue
+            checked += 1
+            if n > 1:
+                cohorts[n - 1].append(s)
+        lines += [
+            "### 昨日封板股今日去向",
+            "",
+            f"以今日有效、有前收可比数据且能推断昨日板数的 {checked}/{len(rows)} 家为样本。含估算，排除停牌及历史不足等情形。",
+            "",
+            "| 昨日 | 晋级 | 封住 | 炸板 | 未触板 | 最高价缺失 |",
+            "|---|---:|---|---|---|---|",
+        ]
+        for n, g in sorted(cohorts.items(), reverse=True):
+            won = set(g) & set(up)
+            missed = set(g) - set(attempts)
+            unknown = {s for s in missed if not number(rows[s].get("high"))}
+            lines.append(
+                f"| {n} 板 | {len(won)}/{len(g)} ({len(won) / len(g):.1%}) | {names(won)} | {names(set(g) & set(broken))} | {names(missed - unknown)} | {names(unknown)} |"
+            )
+        lines.append("")
+    lines += ["### 题材对照", ""]
     lines.append("题材为资料中的概念归属，不据此推断当日涨跌原因。")
     lines.append(
         f"涨跌停题材覆盖 {sum(s in tags for s in up + down)}/{len(up) + len(down)}。一股多题材，各行不可相加。"
@@ -345,7 +505,7 @@ def report(data, extra):
     if ranked:
         lines += [
             "",
-            "| 题材或业务标签 | 涨停 | 跌停 | 首板 | 连板 | 高度与代表 |",
+            "| 题材或业务标签 | 涨停 | 跌停 | 首板 | 连板 | 最高板 |",
             "|---|---:|---:|---:|---:|---|",
         ]
     for k in ranked:
@@ -363,10 +523,48 @@ def report(data, extra):
             k in tags.get(s, {}) and levels[s][0] == 1 and "至少" not in levels[s][1]
             for s in up
         )
-        peak = f"{t['高度']} 板 · {'、'.join(leaders[:3])}" if leaders else "—"
+        peak = f"{t['高度']} 板 · {len(leaders)} 家" if leaders else "—"
         lines.append(
             f"| {k} | {t['涨停']} | {t['跌停']} | {first} | {t['连板']} | {peak} |"
         )
+    details = []
+    if ranked:
+        details += [
+            "",
+            "## 题材逐股清单",
+            "",
+            f"触板股分钟数据可核 {sum(v[0] != '待核' for v in times.values())}/{len(times)}。首触取首次分钟最高达到涨停价的时间，持续起点取尾盘连续分钟收在涨停价的起始时间。均为北京时间，不能证明期间逐笔封死。",
+            "",
+        ]
+        for k in ranked:
+            g = [s for s in attempts if k in tags.get(s, {})]
+            losses = [s for s in down if k in tags.get(s, {})]
+            details += [
+                f"### {k} · 涨停 {sum(s in levels for s in g)} 家 · 炸板 {sum(s in broken for s in g)} 家 · 跌停 {len(losses)} 家",
+                "",
+            ]
+            if g:
+                details += [
+                    "| 证券 | 结果 | 首触 | 持续起点 | 成交额（亿元） |",
+                    "|---|---|---|---|---:|",
+                ]
+                for s in sorted(
+                    g, key=lambda s: (s in broken, -(tier_of(s) or 0), times[s][0], s)
+                ):
+                    n = tier_of(s)
+                    result = (
+                        (f"{n} 板" if n else "板数待核")
+                        if s in levels
+                        else (f"冲 {n} 板未封" if n else "炸板待核")
+                    )
+                    value = number(rows[s].get("amount"))
+                    turnover = f"{value / 100000000:.2f}" if value is not None else "—"
+                    details.append(
+                        f"| {name(s)} | {result} · {attempts[s][1]} | {times[s][0]} | {times[s][1]} | {turnover} |"
+                    )
+                details.append("")
+            if losses:
+                details += [f"跌停 · {names(losses)}", ""]
     if known and ranked and themes[ranked[0]]["涨停"] > 1:
         k = ranked[0]
         top_match = [s for s in heights[known[0]] if k in tags.get(s, {})]
@@ -411,15 +609,20 @@ def report(data, extra):
             + "、".join(name(s) for s in groups["缺限价"]),
         ]
     lines += ["", "## 下一交易日观察", ""]
+    failed = [s for s in broken if (tier_of(s) or 0) >= 3]
+    for s in failed:
+        lines.append(
+            f"- {name(s)} 冲 {tier_of(s)} 板未封。次日开盘半小时对照前高 {rows[s]['high']} 与收盘 {rows[s]['last_price']}，收盘仍低于前收则修复未确认。再涨停按新首板统计。"
+        )
     if len(known) > 1:
         second = heights[known[1]]
         lines.append(
-            f"- 竞价先列出 {known[1]} 板组 {len(second)} 家（{'、'.join(name(s) for s in sorted(second)[:4])}等），收盘核算晋级至 {known[1] + 1} 板的数量。若最高组断板，检查此组能否接续。"
+            f"- 竞价先列出 {known[1]} 板组 {len(second)} 家（{'、'.join(name(s) for s in sorted(second))}），收盘核算晋级至 {known[1] + 1} 板的数量。若最高组断板，检查此组能否接续。"
         )
     if known:
         top = heights[known[0]]
         lines.append(
-            f"- 竞价至开盘后 30 分钟，记录高位组（{'、'.join(map(name, top[:5]))}）高低开、开板及回封。高位未回封且次高梯队同步转弱，降低对高度延续的判断。"
+            f"- 竞价至开盘后 30 分钟，记录高位组（{'、'.join(map(name, top))}）高低开、开板及回封。高位未回封且次高梯队同步转弱，降低对高度延续的判断。"
         )
     for k in [k for k in ranked if themes[k]["涨停"] >= 2][:3]:
         cohort = sorted(
@@ -436,11 +639,11 @@ def report(data, extra):
         if not leaders:
             continue
         lines.append(
-            f"- {k} · 观察 {'、'.join(leaders[:3])} 和同题材晋级数 / 今日 {len(cohort)} 家。"
+            f"- {k} · 观察 {'、'.join(leaders)} 和同题材晋级数 / 今日 {len(cohort)} 家。"
             + (
                 "跟踪首板候选 "
-                + "、".join(first[:3])
-                + f" 等，收盘计算晋级二板数 / {len(first)}。"
+                + "、".join(first)
+                + f"，收盘计算晋级二板数 / {len(first)}。"
                 if first
                 else "跟踪是否新增首板。"
             )
@@ -464,6 +667,7 @@ def report(data, extra):
         "连板按上证指数交易日倒推，优先用逐日限价。仅有普通历史收盘时按 10% 或 20% 逐分四舍五入估算，不能排除除权和风险警示变更。至少表示回溯中断，不等于确定高度。",
     ]
     lines.extend(clean(message) for message in data.get("errors", []))
+    lines.extend(details)
     if sources:
         lines += ["", "### 标签资料", ""]
     for url, i in sources.items():
@@ -477,6 +681,8 @@ if __name__ == "__main__":
     mode.add_argument("--live", action="store_true")
     mode.add_argument("--snapshot", type=Path)
     parser.add_argument("--evidence", type=Path)
+    parser.add_argument("--minutes", action="store_true")
+    parser.add_argument("--broad", action="store_true")
     parser.add_argument("--date", type=dt.date.fromisoformat)
     parser.add_argument("--save-snapshot", type=Path)
     args = parser.parse_args()
@@ -488,7 +694,7 @@ if __name__ == "__main__":
         )
         expected = args.date.isoformat() if args.date else None
         data = (
-            live(expected)
+            live(expected, args.minutes, args.broad)
             if args.live
             else json.loads(args.snapshot.read_text(encoding="utf8"))
         )

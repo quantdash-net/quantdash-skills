@@ -127,3 +127,43 @@ class TestReview(unittest.TestCase):
         }
         text = report(d, {"day": d["day"], "upper": upper})
         self.assertIn("6 板 1 家 · 5 板 0 家", text)
+
+    def test_attempt_and_missed_promotion(self):
+        d = fixture()
+        d["broad"] = True
+        s = "600003.SH"
+        d["history"][s] = d["history"]["000001.SH"] = {
+            "timestamp": [ms(i) for i in range(3, 10)],
+            "close": [10, 10, 10, 10, 10, 11, 11],
+        }
+        upper = {f"2026-01-0{i}": {s: 11 if i in (4, 8) else 10} for i in range(4, 9)}
+        text = report(d, {"day": d["day"], "upper": upper})
+        self.assertIn("| 4 进 5 | 1 | — | 测试 股 600003.SH", text)
+        self.assertIn("| 4 板 | 0/1", text)
+        self.assertNotIn("### 5 板", text)
+        d["quotes"][2]["high"] = 11
+        self.assertIn(
+            "| 4 板 | 0/1 (0.0%) | — | — | 测试 股 600003.SH",
+            report(d, {"day": d["day"], "upper": upper}),
+        )
+
+    def test_topic_members_and_minutes(self):
+        d = fixture()
+        stamps = [ms(9, 9) + (30 + i) * 60000 for i in [*range(121), *range(211, 331)]]
+        names = {}
+        for i in range(4, 9):
+            s = f"60000{i}.SH"
+            names[s] = [{"name": "主题", "source": "https://example.org"}]
+            d["quotes"].append(dict(d["quotes"][0], symbol=s))
+            d["instruments"].append(dict(d["instruments"][0], symbol=s))
+            d["history"][s] = d["history"]["600001.SH"]
+        d["minutes"] = {
+            s: {"timestamp": stamps, "high": [12.1] * 241, "close": [11] + [12.1] * 240}
+        }
+        e = {"day": d["day"], "themes": names}
+        text = report(d, e).split("### 主题 · 涨停 5 家")[1]
+        for code in names:
+            self.assertIn(code, text)
+        self.assertIn("09:30 | 09:31", text)
+        stamps.pop()
+        self.assertNotIn("09:30 | 09:31", report(d, e))
