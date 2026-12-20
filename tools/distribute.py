@@ -169,8 +169,44 @@ def public(channel, key):
     return listing, current
 
 
-def sync_one(channel, key, version, files, token):
+def tencent_files(payload, files):
+    # Keep the store's copy self-describing, as required by SkillHub CLI.
+    fields = ("slug", "version", "displayName")
+    doc = files["SKILL.md"].decode()
+    if not doc.startswith("---\n"):
+        raise ValueError("Missing skill metadata")
+    front, body = doc[4:].split("\n---\n", 1)
+    lines = [line for line in front.splitlines() if line.partition(":")[0] not in fields]
+    lines.extend(f"{k}: {json.dumps(payload[k], ensure_ascii=False)}" for k in fields)
+    files = dict(files)
+    # SkillHub may reject LICENSE* attachments. Keep the complete notice inline.
+    license_text = files.pop("LICENSE.md").decode().strip()
+    body = body.rstrip() + "\n\n## License\n\n```text\n" + license_text + "\n```\n"
+    files["SKILL.md"] = ("---\n" + "\n".join(lines) + "\n---\n" + body).encode()
+    return files
+
+
+def verify_tencent_files(payload, files):
+    """Compare the public, version-specific manifest with the exact store edition."""
+    path = f"/api/v1/skills/{payload['slug']}/files?version={payload['version']}"
+    manifest = request("tencent", path)
+    expected = {name: hashlib.sha256(content).hexdigest() for name, content in files.items()}
+    actual = {item["path"]: item["sha256"] for item in manifest["files"]}
+    if (manifest.get("version") != payload["version"] or len(actual) != len(manifest["files"])
+            or actual != expected):
+        missing = len(expected.keys() - actual.keys())
+        extra = len(actual.keys() - expected.keys())
+        changed = sum(actual[k] != expected[k] for k in expected.keys() & actual.keys())
+        print(f"腾讯公开文件校验失败，缺少 {missing}，多出 {extra}，摘要不同 {changed}", flush=True)
+        raise ValueError("Public manifest mismatch")
+    return f"已公开，{len(actual)} 个文件 SHA-256 一致"
+
+
+def sync_one(channel, key, version, files, token, *, check_files=False):
     listing, current = public(channel, key)
+    if check_files and channel == "tencent" and current == version:
+        payload = metadata(channel, key, version, listing)
+        return current, verify_tencent_files(payload, tencent_files(payload, files))
     if tuple(map(int, current.split("."))) >= tuple(map(int, version.split("."))):
         return current, "无需更新"
     if channel == "clawhub":
@@ -180,19 +216,7 @@ def sync_one(channel, key, version, files, token):
             b"https://spdx.org/licenses/MIT-0.html\n\n" + files["LICENSE.md"])
     payload = metadata(channel, key, version, listing)
     if channel == "tencent":
-        # Keep the store's copy self-describing, as required by SkillHub CLI.
-        fields = ("slug", "version", "displayName")
-        doc = files["SKILL.md"].decode()
-        if not doc.startswith("---\n"):
-            raise ValueError("Missing skill metadata")
-        front, body = doc[4:].split("\n---\n", 1)
-        lines = [line for line in front.splitlines() if line.partition(":")[0] not in fields]
-        lines.extend(f"{k}: {json.dumps(payload[k], ensure_ascii=False)}" for k in fields)
-        files = dict(files)
-        # SkillHub may reject LICENSE* attachments. Keep the complete notice inline.
-        license_text = files.pop("LICENSE.md").decode().strip()
-        body = body.rstrip() + "\n\n## License\n\n```text\n" + license_text + "\n```\n"
-        files["SKILL.md"] = ("---\n" + "\n".join(lines) + "\n---\n" + body).encode()
+        files = tencent_files(payload, files)
     form = multipart(payload, files)
     if not token:
         return current, "待同步"
@@ -291,7 +315,8 @@ def run(channel, version, directory, token=None, publish=False, skill=None):
         try:
             allowed, receipt = publisher_status(channel, key, version, token, records) if token else (False, "")
             print(f"- {channel} {key} {receipt}", flush=True)
-            current, state = sync_one(channel, key, version, files, token if publish and allowed else None)
+            current, state = sync_one(channel, key, version, files, token if publish and allowed else None,
+                                      check_files=not publish)
             if token and not allowed and state == "待同步":
                 state = "未提交，等待公开或核查后台"
                 if publish and ("无法确认" in receipt or receipt.endswith(("blocked", "failed", "rejected"))):

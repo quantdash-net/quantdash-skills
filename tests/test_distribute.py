@@ -79,6 +79,24 @@ class Distribution(unittest.TestCase):
                         self.assertEqual(metadata["license"], "MIT")
                         self.assertNotIn("acceptLicenseTerms", metadata)
 
+    def test_tencent_public_files_match_store_edition(self):
+        record = listing("0.2.3")
+        payload = d.metadata("tencent", "market-report", "0.2.3", record)
+        files = d.tencent_files(payload, self.files)
+        rows = [dict(path=k, sha256=hashlib.sha256(v).hexdigest()) for k, v in files.items()]
+        for version, items, valid in [
+                ("0.2.3", rows, True), ("0.2.2", rows, False), ("0.2.3", rows[:1], False),
+                ("0.2.3", rows * 2, False), ("0.2.3", [rows[0], dict(rows[1], sha256="bad")], False)]:
+            manifest = dict(version=version, files=items)
+            with patch.object(d, "request", side_effect=[record, manifest]) as query:
+                if valid:
+                    _, state = d.sync_one("tencent", "market-report", version, self.files, None, check_files=True)
+                    self.assertIn("2 个文件 SHA-256 一致", state)
+                else:
+                    with self.assertRaises(ValueError):
+                        d.sync_one("tencent", "market-report", "0.2.3", self.files, None, check_files=True)
+                query.assert_called_with("tencent", "/api/v1/skills/quantdash-market-report/files?version=0.2.3")
+
     def test_tencent_receipt_guards_against_duplicate_upload(self):
         for recorded, review, allowed in [("0.2.2", "approved", True), ("0.2.2", "pending", False),
                                           ("0.2.2", "unknown", False),

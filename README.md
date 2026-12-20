@@ -152,7 +152,7 @@ GitHub 正式发布后，[Sync skill stores](https://github.com/quantdash-net/qu
 | [腾讯 SkillHub](https://skillhub.cn/tutorials#publish-via-cli) | `SKILLHUB_TOKEN` | `user_4b50b63b` | 个人中心配置社区发布令牌，按平台要求完成认证 |
 | [ClawHub](https://clawhub.ai/settings) | `CLAWHUB_TOKEN` | `quantdash-net` | ClawHub 副本按 [MIT-0 条款](https://github.com/openclaw/clawhub/blob/main/docs/cli.md#skill-publish-path) 发布，后续新增内容也需有相应分发权 |
 
-在 Actions 中从 `main` 运行 Sync skill stores，默认仅预演。已配置的令牌会用于只读核验发布身份，缺少令牌仍可检查公开条目。补发最新稳定版时勾选 `publish`。更新令牌后无需重发 GitHub Release。
+在 Actions 中从 `main` 运行 Sync skill stores，默认仅预演。已配置的令牌会用于只读核验发布身份，缺少令牌仍可检查公开条目。当腾讯已公开当前版本时，预演还会从[平台文件清单](https://github.com/Tencent/skillhub/blob/main/docs/api/files.md)核对腾讯版的文件路径及 SHA-256。补发最新稳定版时勾选 `publish`。可通过 `channel` 限定平台，通过 `skill` 限定单个技能，例如 `market-report`。更新令牌后无需重发 GitHub Release。
 
 ### 结果与异常
 
