@@ -1,8 +1,8 @@
 {
   "clawhub": {
     "akshare-migration": "0.2.4",
-    "build-stock-database": "0.2.3",
-    "data-quality": "0.2.3",
+    "build-stock-database": "0.2.4",
+    "data-quality": "0.2.4",
     "download-market-data": "0.2.4",
     "etf-research": "0.2.4",
     "market-overview": "0.2.4",
@@ -14,17 +14,17 @@
     "stock-quotes": "0.2.4"
   },
   "tencent": {
-    "akshare-migration": "0.2.3",
+    "akshare-migration": "0.2.4",
     "build-stock-database": "0.2.3",
     "data-quality": "0.2.3",
-    "download-market-data": "0.2.3",
+    "download-market-data": "0.2.4",
     "etf-research": "0.2.3",
     "market-overview": "0.2.3",
-    "market-report": "0.2.3",
+    "market-report": "0.2.4",
     "minute-research": "0.2.3",
-    "screen-premarket-stocks": "0.2.3",
+    "screen-premarket-stocks": "0.2.4",
     "stock-analysis": "0.2.3",
     "stock-comparison": "0.2.3",
-    "stock-quotes": "0.2.3"
+    "stock-quotes": "0.2.4"
   }
 }
