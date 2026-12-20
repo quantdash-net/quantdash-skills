@@ -32,7 +32,20 @@ DASHBOARD = "/api/v1/dashboard/skills?page=1&pageSize=50"
 
 
 def tencent_upload(token, form, key, version):
-    """Check for a fresh receipt on the same HTTPS connection before a single POST."""
+    """Recover from EdgeOne 522 only. Each attempt must first check the dashboard."""
+    for delay in (30, 60, None):
+        try:
+            return tencent_attempt(token, form, key, version)
+        except urllib.error.HTTPError as exc:
+            if exc.code != 522 or delay is None:
+                raise
+            operation = "上传" if exc.url.endswith(PATHS["tencent"]) else "查询"
+            print(f"腾讯 {key} {operation} HTTP 522，{delay} 秒后重新核验后台", flush=True)
+            time.sleep(delay)
+
+
+def tencent_attempt(token, form, key, version):
+    """Check the receipt on a fresh HTTPS connection before a single POST."""
     if not token or any(c.isspace() for c in token):
         raise ValueError("Invalid credential")
     base = CHANNELS["tencent"][0]
@@ -66,6 +79,10 @@ def tencent_upload(token, form, key, version):
         allowed, receipt = publisher_status("tencent", key, version, token, records)
         if not allowed:
             print(f"腾讯{receipt}，取消上传", flush=True)
+            item = records.get("quantdash-" + key, {})
+            if (item.get("version") == version and item.get("status") == "listed"
+                    and item.get("reviewStatus") in ("approved", "pending", "reviewing", "in_review")):
+                return None  # The previous request arrived despite the missing response.
             raise ValueError("Publisher status changed")
         data, headers["Content-Type"] = form
         return exchange("POST", PATHS["tencent"], data)
@@ -222,6 +239,8 @@ def sync_one(channel, key, version, files, token, *, check_files=False):
         return current, "待同步"
     if channel == "tencent":
         result = tencent_upload(token, form, key, version)
+        if result is None:
+            return current, "后台已收到目标版本，跳过重复提交"
     else:
         result = request(channel, PATHS[channel], token, form)
     if result.get("success") is False or result.get("ok") is False or not result.get("skillId"):

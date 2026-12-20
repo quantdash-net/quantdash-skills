@@ -137,16 +137,47 @@ class Distribution(unittest.TestCase):
                 conn.getresponse.side_effect = [dashboard, receipt]
                 args = ("test", (b"data", "multipart/form-data"), "market-report", "0.2.3")
                 if status == 200:
-                    self.assertEqual(d.tencent_upload(*args), {"skillId": "ok"})
+                    self.assertEqual(d.tencent_attempt(*args), {"skillId": "ok"})
+                elif status is None:
+                    self.assertIsNone(d.tencent_attempt(*args))
                 else:
-                    with self.assertRaises(HTTPError if status else ValueError):
-                        d.tencent_upload(*args)
+                    with self.assertRaises(HTTPError):
+                        d.tencent_attempt(*args)
                 connect.assert_called_once_with("api.skillhub.cn", timeout=120)
                 expected = [("GET", d.DASHBOARD)]
                 if status:
                     expected.append(("POST", d.PATHS["tencent"]))
                 self.assertEqual([c.args for c in conn.request.call_args_list], expected)
                 conn.close.assert_called_once()
+
+    def test_tencent_522_rechecks_before_retry_and_stops_at_pending(self):
+        def reply(status, data):
+            response = Mock(status=status)
+            response.getheader.return_value = "EdgeOne"
+            response.headers.get_content_type.return_value = "application/json"
+            response.read.return_value = json.dumps(data).encode()
+            return response
+
+        def dashboard(version, review):
+            return reply(200, {"skills": [dict(slug="quantdash-market-report", version=version,
+                                               status="listed", reviewStatus=review)]})
+
+        with patch.object(d.http.client, "HTTPSConnection") as connect, patch.object(d.time, "sleep") as wait:
+            conn = connect.return_value
+            conn.getresponse.side_effect = [dashboard("0.2.0", "approved"), reply(522, {}),
+                                            dashboard("0.2.3", "pending")]
+            result = d.tencent_upload("test", (b"bytes", "multipart/form-data"), "market-report", "0.2.3")
+            self.assertIsNone(result)
+            self.assertEqual([c.args[0] for c in conn.request.call_args_list], ["GET", "POST", "GET"])
+            wait.assert_called_once_with(30)
+
+    def test_tencent_retry_limit_and_nonretryable_failures(self):
+        for code, count in [(400, 1), (403, 1), (429, 1), (500, 1), (522, 3)]:
+            error = HTTPError("url", code, "", {}, None)
+            with patch.object(d, "tencent_attempt", side_effect=error) as call, patch.object(d.time, "sleep"):
+                with self.assertRaises(HTTPError):
+                    d.tencent_upload("test", (), "market-report", "0.2.3")
+                self.assertEqual(call.call_count, count)
 
     def test_post_timeout_never_retries(self):
         with patch("urllib.request.build_opener") as opener:
