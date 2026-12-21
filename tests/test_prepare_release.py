@@ -69,9 +69,16 @@ class ReleaseTest(unittest.TestCase):
 
     def test_channel_only_update_does_not_release(self):
         self.write("channels.json", "{}")
+        self.write("tools/distribute.py", "# retry policy")
         self.commit("channels")
         self.assertEqual(self.plan(), "version=")
         self.assertFalse(self.notes.exists())
+
+    def test_skillhub_edition_change_is_releasable(self):
+        self.write("tools/skillhub_edition.py", "# new SkillHub edition")
+        self.commit("SkillHub 调用名增加前缀")
+        self.assertEqual(self.plan(), "version=0.2.10")
+        self.assertIn("SkillHub 调用名增加前缀", self.notes.read_text())
 
     def test_refuse_dirty_checkout_or_manifest_mismatch(self):
         self.write(release.MANIFESTS[0], '{"version":"0.3.0"}')

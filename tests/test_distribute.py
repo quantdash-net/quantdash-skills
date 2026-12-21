@@ -97,6 +97,28 @@ class Distribution(unittest.TestCase):
                         d.sync_one("tencent", "market-report", "0.2.3", self.files, None, check_files=True)
                 query.assert_called_with("tencent", "/api/v1/skills/quantdash-market-report/files?version=0.2.3")
 
+    def test_skillhub_name_change_is_versioned_and_tencent_only(self):
+        for version in ("0.2.4", "0.2.5", "0.2.10"):
+            for channel in ("tencent", "clawhub"):
+                with self.subTest(channel=channel, version=version), patch.object(
+                        d, "request", return_value=listing("0.2.3")), patch.object(d, "multipart") as form:
+                    d.sync_one(channel, "market-report", version, self.files, None)
+                    payload, files = form.call_args.args
+                    name = "quantdash-market-report" if channel == "tencent" and version != "0.2.4" else "market-report"
+                    self.assertTrue(files["SKILL.md"].startswith(f"---\nname: {name}\n".encode()))
+                    self.assertEqual(payload["slug"], "quantdash-market-report")
+                    self.assertEqual(payload["displayName"], "每日复盘")
+                    self.assertEqual(files["scripts/daily.py"], b"report")
+                    self.assertEqual(self.files["SKILL.md"], b"---\nname: market-report\n---\n# doc")
+
+    def test_skillhub_rejects_mismatched_or_duplicate_names(self):
+        payload = d.metadata("tencent", "market-report", "0.2.5", listing())
+        for header in ("name: stock-quotes", "name: market-report\nname: other", "description: sample"):
+            files = dict(self.files)
+            files["SKILL.md"] = f"---\n{header}\n---\n# body".encode()
+            with self.assertRaises(ValueError):
+                d.tencent_files(payload, files)
+
     def test_tencent_receipt_guards_against_duplicate_upload(self):
         for recorded, review, allowed in [("0.2.2", "approved", True), ("0.2.2", "pending", False),
                                           ("0.2.2", "unknown", False),
@@ -219,6 +241,18 @@ class Distribution(unittest.TestCase):
                 files = d.bundle(root, name, {path.name: digest})
                 self.assertNotIn(b"check_codex_update", files["SKILL.md"])
                 self.assertIn("LICENSE.md", files)
+                slug = "quantdash-" + name
+                original = files["SKILL.md"]
+                for version in ("0.2.4", "0.2.5"):
+                    payload = dict(slug=slug, version=version, displayName=d.TASKS[name][0])
+                    doc = d.tencent_files(payload, files)["SKILL.md"].decode()
+                    front, body = doc[4:].split("\n---\n", 1)
+                    names = [line for line in front.splitlines() if line.startswith("name:")]
+                    expected = name if version == "0.2.4" else slug
+                    self.assertEqual(names, [f"name: {expected}"])
+                    self.assertIn(f'slug: "{slug}"', front.splitlines())
+                    self.assertEqual(body.split("\n\n## License\n")[0], original.decode().split("\n---\n", 1)[1].rstrip())
+                    self.assertEqual(files["SKILL.md"], original)
             (root / "SHA256SUMS").write_text("\n".join(lines))
             with patch.object(d, "request", return_value={"user": {"handle": "wrong"}}) as call:
                 with self.assertRaises(ValueError):

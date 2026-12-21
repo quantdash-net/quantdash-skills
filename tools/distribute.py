@@ -16,6 +16,7 @@ import uuid
 from zipfile import ZipFile
 
 from tools.public_channels import CHANNELS, TASKS, verified
+from tools.skillhub_edition import tencent_files
 
 OWNERS = {"clawhub": "quantdash-net", "tencent": "user_4b50b63b"}
 PATHS = {"clawhub": "/api/v1/skills", "tencent": "/api/v1/community/skills/publish"}
@@ -184,23 +185,6 @@ def public(channel, key):
     if not current:
         raise ValueError("Unverified listing")
     return listing, current
-
-
-def tencent_files(payload, files):
-    # Keep the store's copy self-describing, as required by SkillHub CLI.
-    fields = ("slug", "version", "displayName")
-    doc = files["SKILL.md"].decode()
-    if not doc.startswith("---\n"):
-        raise ValueError("Missing skill metadata")
-    front, body = doc[4:].split("\n---\n", 1)
-    lines = [line for line in front.splitlines() if line.partition(":")[0] not in fields]
-    lines.extend(f"{k}: {json.dumps(payload[k], ensure_ascii=False)}" for k in fields)
-    files = dict(files)
-    # SkillHub may reject LICENSE* attachments. Keep the complete notice inline.
-    license_text = files.pop("LICENSE.md").decode().strip()
-    body = body.rstrip() + "\n\n## License\n\n```text\n" + license_text + "\n```\n"
-    files["SKILL.md"] = ("---\n" + "\n".join(lines) + "\n---\n" + body).encode()
-    return files
 
 
 def verify_tencent_files(payload, files):

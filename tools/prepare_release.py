@@ -8,7 +8,7 @@ import subprocess
 MANIFESTS = (".codex-plugin/plugin.json", ".claude-plugin/plugin.json")
 RENDERER = "skills/market-report/scripts/daily.py"
 INPUTS = ("skills", "tools/check_codex_update.py", ".codex-plugin", ".claude-plugin",
-          ".agents/plugins", "LICENSE")
+          ".agents/plugins", "LICENSE", "tools/skillhub_edition.py")
 REPO = "https://github.com/quantdash-net/quantdash-skills"
 
 
