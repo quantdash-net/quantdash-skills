@@ -14,7 +14,7 @@
     "stock-quotes": "0.2.5"
   },
   "tencent": {
-    "akshare-migration": "0.2.4",
+    "akshare-migration": "0.2.5",
     "build-stock-database": "0.2.4",
     "data-quality": "0.2.4",
     "download-market-data": "0.2.4",
