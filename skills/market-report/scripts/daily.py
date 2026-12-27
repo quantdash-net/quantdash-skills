@@ -92,10 +92,12 @@ def stamp(t):
 class Note:
     """Build both files from the same typed blocks. No raw HTML from evidence."""
 
-    def __init__(self, day):
+    def __init__(self, day, *, demo=False):
+        self.demo = demo
         self.day = day
         self.week = "一二三四五六日"[dt.date.fromisoformat(day).weekday()]
-        self.md = [f"# A 股收盘笔记｜{day}　星期{self.week}", GENERATOR]
+        self.prefix = "合成教学样例 · " if demo else ""
+        self.md = [f"# {self.prefix}A 股收盘笔记｜{day}　星期{self.week}", GENERATOR]
         self.sections = [("", [])]
         self.metrics = []
 
@@ -142,6 +144,11 @@ class Note:
         self.add("\n".join(md), "".join(html) + "</tbody></table></div>")
 
     def link(self, label, source):
+        if self.demo:
+            if not re.fullmatch(r"lesson-\d+", source):
+                raise ValueError("教学样例仅接受内置编号")
+            self.paragraph(label)
+            return
         source = url(source)
         self.add(
             f"[{label}]({source})",
@@ -149,12 +156,11 @@ class Note:
         )
 
     def export(self):
-        title = "A 股收盘笔记 · " + self.day
+        title = self.prefix + "A 股收盘笔记 · " + self.day
+        caption = "合成教学样例　/　非真实行情" if self.demo else f"沪深北　 /　 周{self.week}收盘"
         nav = '<a href="#top">市场概览</a>'
         main = (
-            '<section class="hero"><em>沪深北　 /　 周'
-            + self.week
-            + '收盘</em><h1>A 股收盘笔记</h1>'
+            f'<section class="hero"><em>{caption}</em><h1>A 股收盘笔记</h1>'
             + f'<em>{GENERATOR}</em><div class="metrics">'
         )
         main += (
@@ -166,7 +172,14 @@ class Note:
         for i, (label, blocks) in enumerate(self.sections[1:], 1):
             t = escape(label)
             if i == 8:
-                main += '<section id="lookup"><label for="query">附录检索</label><input id="query" type="search" placeholder="股票名、代码或题材" autocomplete="off"><output id="matches"></output></section>'
+                hint = ""
+                if self.demo:
+                    hint = '<p>只查附录已列的记录。试搜“北栈智算”，对照冲板过程和收盘结果。</p>'
+                main += (
+                    '<section id="lookup"><label for="query">附录检索</label>'
+                    + hint
+                    + '<input id="query" type="search" placeholder="股票名、代码或题材" autocomplete="off"><output id="matches"></output></section>'
+                )
                 nav += '<hr><a href="#lookup">查股与附录</a>'
             short = (
                 t.split("　")[-1].split("｜")[0] if i <= 7 else t.replace("附录 ", "")
@@ -192,7 +205,7 @@ class Note:
             )
         )
         page = f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title><style>{CSS}</style>
-<header id="top">QUANTDASH <span>{self.day}　星期{self.week}</span></header><main><aside><b>收盘笔记</b>{nav}</aside><article>{main}</article></main><nav>{menu}</nav><script>{JS}</script></html>"""
+<header id="top">QUANTDASH <span>{'模拟日 ' if self.demo else ''}{self.day}　星期{self.week}</span></header><main><aside><b>{'合成教学样例' if self.demo else '收盘笔记'}</b>{nav}</aside><article>{main}</article></main><nav>{menu}</nav><script>{JS}</script></html>"""
         return "\n\n".join(self.md) + "\n", page
 
 
@@ -207,6 +220,8 @@ def news(note, e, issues):
     ):
         raise ValueError("消息截止须为复盘日收盘后已到达的北京时间")
     note.paragraph(
+        f"教学事件均为虚构，模拟截止时间为 {day} {cutoff:%H:%M}。盘后消息只用于推演下一交易日。"
+        if note.demo else
         f"消息截止 {day} {cutoff:%H:%M}（北京时间）。按原文发布时间分组，事件发生和首次披露可能更早。"
     )
     batches = [[], []]
@@ -219,7 +234,7 @@ def news(note, e, issues):
             or ts.date() != cutoff.date()
         ):
             raise ValueError("存在跨日、无时区或晚于截止的新闻")
-        source = url(item["url"])
+        source = item["url"] if note.demo else url(item["url"])
         if source in seen:
             raise ValueError("重复新闻链接")
         seen.add(source)
@@ -231,7 +246,8 @@ def news(note, e, issues):
         batches[ts.time() > dt.time(15)].append(
             (ts, title, publisher, summary, view, source, item.get("related", []))
         )
-    for title, group in zip(["当日报刊与盘中信息", "收盘后信息"], batches):
+    opening = "模拟盘前与盘中事件" if note.demo else "当日报刊与盘中信息"
+    for title, group in zip([opening, "收盘后信息"], batches):
         note.sub(title)
         if not group:
             note.paragraph("截至所列时间未获得可核验材料。")
@@ -543,13 +559,13 @@ def market(n, data, f, issues, write):
     write("industry")
 
 
-def generate(data, e, draft=False):
+def generate(data, e, draft=False, *, _demo=False):
     f = {}
     if not e.get("day") or e["day"] != data["day"]:
         raise ValueError("证据日期错误")
-    report(data, e, facts=f)
+    report(data, e, facts=f, _demo=_demo)
     day = data["day"]
-    n = Note(day)
+    n = Note(day, demo=_demo)
     issues = list(data.get("errors", []))
     if not data.get("broad"):
         issues.append("昨日全样本")
@@ -584,6 +600,10 @@ def generate(data, e, draft=False):
             v = "待补充 " + key
         if hero:
             n.paragraph("", v)
+            if _demo:
+                n.paragraph(
+                    f"这份教学样例使用 {len(rows)} 只虚构股票。指数点位、行情和事件均为合成数据，不代表当日真实市场。"
+                )
         elif quote:
             n.add("> " + v, "<blockquote>" + escape(v) + "</blockquote>")
         else:
@@ -641,7 +661,7 @@ def generate(data, e, draft=False):
     n.sub("题材内部差异")
     n.table(head, [topic_stats(x) for x in ranked[:5]])
     write("theme")
-    n.section("五　消息面｜当日要闻与市场影响")
+    n.section("五　教学事件｜消息与盘面" if _demo else "五　消息面｜当日要闻与市场影响")
     news(n, e, issues)
     n.section("六　短线情绪")
     prev = sum(co.values(), [])
@@ -849,9 +869,15 @@ def generate(data, e, draft=False):
     for k in sorted(down):
         n.paragraph(f"{name(k)} · {rows[k]['last_price']} · {topic(k)}")
     n.section("数据来源及口径")
-    n.paragraph(
-        f"QuantDash · CN_Stock、标的限价、未复权日线及分钟线。北京时间。数据采样 {text(data.get('asof')) or NA}。快照 {len(data['quotes'])} 行，有效 {len(rows)} 家，限价缺失或冲突 {len(f['missing'])} 家。题材核对日 {text(e.get('theme_asof')) or NA}。"
-    )
+    if _demo:
+        n.paragraph(
+            f"合成教学数据由内置脚本离线构造，覆盖 {len(rows)} 只模拟股票。名称和代码均为虚构，实际指数名称仅用于展示排版。"
+            "日线、分钟线、限价及题材归属均属教学设定，表中核验仅指样例内部一致性。"
+        )
+    else:
+        n.paragraph(
+            f"QuantDash · CN_Stock、标的限价、未复权日线及分钟线。北京时间。数据采样 {text(data.get('asof')) or NA}。快照 {len(data['quotes'])} 行，有效 {len(rows)} 家，限价缺失或冲突 {len(f['missing'])} 家。题材核对日 {text(e.get('theme_asof')) or NA}。"
+        )
     if f["missing"]:
         n.paragraph("限价缺失或冲突 · " + "、".join(map(name, f["missing"])))
     n.paragraph(
@@ -873,10 +899,14 @@ def generate(data, e, draft=False):
     for label in ranked:
         if label != lead:
             detail(label)
-    n.section("标签资料")
+    n.section("教学题材分组" if _demo else "标签资料")
     for source, i in f["sources"].items():
         codes = [k for k, v in tags.items() if i in v.values()]
-        n.link(f"〔{i}〕{'、'.join(codes)} 所属板块", source)
+        if _demo:
+            label = next(k for k, v in tags[codes[0]].items() if v == i)
+            n.link(f"〔{i}〕{label} · {'、'.join(codes)}", source)
+        else:
+            n.link(f"〔{i}〕{'、'.join(codes)} 所属板块", source)
     if not f["sources"]:
         n.paragraph("待补充题材资料。")
     if issues or draft:

@@ -17,11 +17,12 @@ function showSection(){
  let d=t.closest('details');if(d)d.open=true;
  requestAnimationFrame(()=>t.scrollIntoView())
 }
-window.addEventListener('hashchange',showSection);showSection()
+window.addEventListener('hashchange',showSection)
 document.addEventListener('click',e=>{if(e.target.hash===location.hash&&location.hash)setTimeout(showSection)})
-const q=document.querySelector('#query'),out=document.querySelector('output')
-const rows=[...document.querySelectorAll('details tr,details li,details h3')].filter(el=>!el.querySelector('th'))
+const q=document.querySelector('#query'),out=document.getElementById('matches')
+const rows=[...document.querySelectorAll('article details tr,article details li,article details h3,article details p')].filter(el=>!el.querySelector('th'))
 rows.forEach((r,i)=>{r.id='row'+i;r.style.scrollMarginTop='50px'})
+showSection()
 q.addEventListener('input',()=>{
  out.replaceChildren()
  const term=q.value.trim().toLowerCase();if(!term)return

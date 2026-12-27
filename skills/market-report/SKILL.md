@@ -1,9 +1,13 @@
 ---
 name: market-report
-description: A 股每日收盘复盘、市场日报、盘后笔记。默认生成第五版独立 HTML 与 Markdown，含可溯源新闻、分时图、行业题材、情绪与次日策略。Use for daily A-share market reviews and watchlist reports.
+description: A 股每日收盘复盘、市场日报、盘后笔记。默认生成第五版独立 HTML 与 Markdown，含可溯源新闻、分时图、行业题材、情绪与次日观察。可按需体验免 Key 离线教学样例。Use for daily A-share market reviews and watchlist reports.
 ---
 
 # A 股收盘笔记
+
+**先看样例**　仅当用户明确说「想体验复盘」「没 Key，先看看样本」等，提供[量研台完整复盘样例](https://quantdash-marketlab.pages.dev/review/)。若要离线体验或拿到文件，在本技能目录运行 `python scripts/demo.py --out DEMO`，用新的输出目录替换 `DEMO`。先给 `review.html`，再给 `review.md`。明确说明这是 200 只虚构股票、合成行情和虚构事件的教学样例。跳过插件刷新、授权检查、行情和新闻检索，无需 SDK 或 Key。
+
+用户要今天或指定日期的真实复盘时，按下文执行。授权缺失、限频、网络错误或证据不足时，如实说明缺口，禁止用样例替代或补齐真实数据。
 
 **Codex 使用前检查**　仅限官方 Git 市场插件 `quantdash-skills@quantdash` 且允许联网及更新插件的任务。其他安装、离线、只读或指定旧版时跳过。在插件目录外用 Python 3.11+ 执行 `python3 -I "<本技能目录>/../../tools/check_codex_update.py" --refresh --skill market-report`，替换为绝对路径。仅当用户已开启 `auto_update` 时刷新。不要更改配置、提权或重装。
 
