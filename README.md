@@ -5,7 +5,7 @@
 
 [下载单个技能或完整插件](https://github.com/quantdash-net/quantdash-skills/releases/latest) · 单个 ZIP 根目录含 SKILL.md，完整插件 quantdash-skills.zip 含 12 个技能，不捆绑 MCP 或密钥。可用 SHA256SUMS 校验。
 
-**[先看一份完整的 A 股复盘](https://daily-review.quantdash-marketlab.pages.dev/review/)**　模拟市场里，上证指数收涨，200 只股票却有 112 只下跌。打开分时图看分歧何时出现，再到附录查“北栈智算”，看看它冲四板后收在哪里。行情、个股与事件均为合成教学数据。
+**[先看一份完整的 A 股复盘](https://quantdash-marketlab.pages.dev/review/)**　模拟市场里，上证指数收涨，200 只股票却有 112 只下跌。打开分时图看分歧何时出现，再到附录查“北栈智算”，看看它冲四板后收在哪里。行情、个股与事件均为合成教学数据。
 
 在包含[样例脚本](skills/market-report/scripts/demo.py)的源码目录中，用 Python 3.10+ 运行 `python skills/market-report/scripts/demo.py --out DEMO`，即可离线生成 `review.html` 和 `review.md`。无需 Key 或 SDK。真实复盘需要另行授权或提供同日快照。
 
