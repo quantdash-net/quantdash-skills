@@ -279,7 +279,7 @@ def timing(bars, day, u, last):
     return first, t[i].strftime("%H:%M")
 
 
-def report(data, extra, *, facts=None):
+def report(data, extra, *, facts=None, _demo=False):
     day = data["day"]
     dt.date.fromisoformat(day)
     if dt.date.fromisoformat(day).weekday() >= 5:
@@ -301,6 +301,7 @@ def report(data, extra, *, facts=None):
     themes = collections.defaultdict(lambda: collections.Counter())
     sources, tags, levels = {}, {}, {}
     events = collections.defaultdict(list)
+    source_pattern = r"lesson-\d+" if _demo else r"https://[a-zA-Z0-9._~:/?&=%+#-]+"
     for s, q in rows.items():
         price = number(q["last_price"])
         ext = meta.get(s, {}).get("ext") or {}
@@ -334,7 +335,7 @@ def report(data, extra, *, facts=None):
             events["撬板"].append(s)
         for topic in extra.get("themes", {}).get(s, []):
             label, source = clean(topic["name"]), topic["source"]
-            if not re.fullmatch(r"https://[a-zA-Z0-9._~:/?&=%+#-]+", source):
+            if not re.fullmatch(source_pattern, source):
                 continue
             if label in tags.get(s, {}):
                 continue
