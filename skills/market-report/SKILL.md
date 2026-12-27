@@ -5,7 +5,7 @@ description: A 股每日收盘复盘、市场日报、盘后笔记。默认生�
 
 # A 股收盘笔记
 
-**先看样例**　仅当用户明确说「想体验复盘」「没 Key，先看看样本」等，提供[量研台完整复盘样例](https://quantdash-marketlab.pages.dev/review/)。若要离线体验或拿到文件，在本技能目录运行 `python scripts/demo.py --out DEMO`，用新的输出目录替换 `DEMO`。先给 `review.html`，再给 `review.md`。明确说明这是 200 只虚构股票、合成行情和虚构事件的教学样例。跳过插件刷新、授权检查、行情和新闻检索，无需 SDK 或 Key。
+**先看样例**　仅当用户明确说「想体验复盘」「没 Key，先看看样本」等，提供[量研台完整复盘样例](https://daily-review.quantdash-marketlab.pages.dev/review/)。若要离线体验或拿到文件，在本技能目录运行 `python scripts/demo.py --out DEMO`，用新的输出目录替换 `DEMO`。先给 `review.html`，再给 `review.md`。明确说明这是 200 只虚构股票、合成行情和虚构事件的教学样例。跳过插件刷新、授权检查、行情和新闻检索，无需 SDK 或 Key。
 
 用户要今天或指定日期的真实复盘时，按下文执行。授权缺失、限频、网络错误或证据不足时，如实说明缺口，禁止用样例替代或补齐真实数据。
 

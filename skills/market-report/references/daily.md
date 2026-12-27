@@ -2,7 +2,7 @@
 
 ## 主动选择教学样例
 
-想先看成品，可直接打开[量研台复盘样例](https://quantdash-marketlab.pages.dev/review/)。离线生成时在本技能目录执行下列命令，使用 Python 3.10+ 标准库，无需网络、Key 或行情 SDK。
+想先看成品，可直接打开[量研台复盘样例](https://daily-review.quantdash-marketlab.pages.dev/review/)。离线生成时在本技能目录执行下列命令，使用 Python 3.10+ 标准库，无需网络、Key 或行情 SDK。
 
 ```bash
 python scripts/demo.py --out DEMO
